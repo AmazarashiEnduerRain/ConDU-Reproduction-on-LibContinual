@@ -33,7 +33,7 @@ if __name__ == "__main__":
         config_path = config_files[0]
         config = Config(config_path).get_config_dict()
     else:
-        config = Config("./config/InfLoRA.yaml").get_config_dict()    
+        config = Config("./config/lucir.yaml").get_config_dict()
 
     if config['device_ids'] == 'auto':
         least_utilized_device = 0

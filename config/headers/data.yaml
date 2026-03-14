@@ -1,4 +1,4 @@
-save_path: ''
+save_path: D:\continualLearning\log
 dataset: cifar100 # [cifar100, binary_cifar100, ...]
 data_root: D:\continualLearning\dataset\cifar100
 image_size: 32

@@ -263,6 +263,20 @@ class ModifiedResNet(nn.Module):
         return x
 
 # -----------------------------
+# a new component to support inject lora into clip
+# adapted from ConDU, model_lora.py line 13 to 23
+class LoRALinear(nn.Linear):
+    """在原始 nn.Linear 旁路叠加低秩分解 W + A·B，只训练 A 和 B。"""
+    def __init__(self, in_features, out_features, bias=True, rank=32):
+        super().__init__(in_features, out_features, bias)
+        self.rank = rank
+        self.lora_A = nn.Parameter(torch.randn(in_features, rank) * 0.01)
+        self.lora_B = nn.Parameter(torch.randn(rank, out_features) * 0.01)
+        self.scaling = 1 / (rank ** 0.5)
+
+    def forward(self, x):
+        lora_out = self.scaling * (x @ self.lora_A @ self.lora_B)
+        return super().forward(x) + lora_out
 
 class CLIP(nn.Module):
     def __init__(self,
@@ -282,6 +296,10 @@ class CLIP(nn.Module):
                  **kwargs
                  ):
         super().__init__()
+
+        # 从 kwargs 中提取 LoRA 参数，避免传递给 VisualTransformer/Transformer
+        self.use_lora = kwargs.pop('use_lora', False)
+        self.lora_rank = kwargs.pop('lora_rank', 64)
 
         self.baseline = baseline
         self.context_length = context_length
@@ -328,6 +346,49 @@ class CLIP(nn.Module):
         #self.logit_scale = nn.Parameter(torch.tensor(100.0))
 
         self.initialize_parameters()
+
+        if self.use_lora:
+            self._inject_lora()
+            self.freeze_non_lora_params()
+
+    def _replace_with_lora(self, linear_layer):
+        """将一个 nn.Linear 替换为 LoRALinear，复制原有权重。"""
+        lora_layer = LoRALinear(
+            linear_layer.in_features,
+            linear_layer.out_features,
+            bias=linear_layer.bias is not None,
+            rank=self.lora_rank
+        )
+        lora_layer.weight = linear_layer.weight
+        if linear_layer.bias is not None:
+            lora_layer.bias = linear_layer.bias
+        return lora_layer
+
+    def _inject_lora(self):
+        """在 MLP 的 fc1/fc2 层注入 LoRA 旁路（对应 ConDU 中 c_fc/c_proj）。"""
+        # 文本 Transformer 的 MLP 层
+        for block in self.transformer.blocks:
+            block.mlp.fc1 = self._replace_with_lora(block.mlp.fc1)
+            block.mlp.fc2 = self._replace_with_lora(block.mlp.fc2)
+
+        # 视觉编码器
+        if isinstance(self.visual, VisualTransformer):
+            for block in self.visual.transformer.blocks:
+                block.mlp.fc1 = self._replace_with_lora(block.mlp.fc1)
+                block.mlp.fc2 = self._replace_with_lora(block.mlp.fc2)
+        elif isinstance(self.visual, ModifiedResNet):
+            # ResNet 的 AttentionPool2d 投影层
+            pool = self.visual.attnpool
+            pool.q_proj = self._replace_with_lora(pool.q_proj)
+            pool.k_proj = self._replace_with_lora(pool.k_proj)
+            pool.v_proj = self._replace_with_lora(pool.v_proj)
+            pool.c_proj = self._replace_with_lora(pool.c_proj)
+
+    def freeze_non_lora_params(self):
+        """冻结所有非 LoRA 参数，只有 lora_A 和 lora_B 参与梯度更新。"""
+        for name, param in self.named_parameters():
+            if 'lora' not in name:
+                param.requires_grad = False
 
     def initialize_parameters(self):
         nn.init.normal_(self.token_embedding.weight, std=0.02)

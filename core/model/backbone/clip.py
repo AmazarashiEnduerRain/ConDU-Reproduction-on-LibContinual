@@ -19,7 +19,7 @@ from tqdm import tqdm
 
 from .tokenizer.tokenizer import SimpleTokenizer as _Tokenizer
 from .petl.adapter import Adapter
-from .transformer import LayerNorm, Transformer, VisualTransformer
+from .transformer import LayerNorm, Transformer, VisualTransformer, LoRALinear
 
 class SparseDispatcher(object):
     """Helper for implementing a mixture of experts.
@@ -203,6 +203,30 @@ class AttentionPool2d(nn.Module):
 
         return x[0]
 
+class AttentionPool2d_LoRA(AttentionPool2d):
+    """
+    AttentionPool2d with LoRA on q/k/v/c_proj.
+    Corresponds to ConDU model_lora.py's AttentionPool2d.
+    Supports ModifiedResNet with lora injection. Control whether to use by the lora_rank.
+    """
+    def __init__(self, spacial_dim: int, embed_dim: int, num_heads: int,
+                 output_dim: int = None, lora_rank: int = 64):
+        super().__init__(spacial_dim, embed_dim, num_heads, output_dim)
+        # Replace nn.Linear with LoRALinear, copying pretrained weights
+        self.q_proj = self._to_lora(self.q_proj, lora_rank)
+        self.k_proj = self._to_lora(self.k_proj, lora_rank)
+        self.v_proj = self._to_lora(self.v_proj, lora_rank)
+        self.c_proj = self._to_lora(self.c_proj, lora_rank)
+
+    @staticmethod
+    def _to_lora(linear: nn.Linear, rank: int) -> LoRALinear:
+        lora = LoRALinear(linear.in_features, linear.out_features,
+                          bias=linear.bias is not None, rank=rank)
+        lora.weight = linear.weight
+        if linear.bias is not None:
+            lora.bias = linear.bias
+        return lora
+
 class ModifiedResNet(nn.Module):
     """
     A ResNet class that is similar to torchvision's but contains the following changes:
@@ -211,7 +235,7 @@ class ModifiedResNet(nn.Module):
     - The final pooling layer is a QKV attention instead of an average pool
     """
 
-    def __init__(self, layers, output_dim, heads, input_resolution=224, width=64):
+    def __init__(self, layers, output_dim, heads, input_resolution=224, width=64, lora_rank=0):
         super().__init__()
         self.output_dim = output_dim
         self.input_resolution = input_resolution
@@ -234,7 +258,10 @@ class ModifiedResNet(nn.Module):
         self.layer4 = self._make_layer(width * 8, layers[3], stride=2)
 
         embed_dim = width * 32  # the ResNet feature dimension
-        self.attnpool = AttentionPool2d(input_resolution // 32, embed_dim, heads, output_dim)
+        if lora_rank > 0:
+            self.attnpool = AttentionPool2d_LoRA(input_resolution // 32, embed_dim, heads, output_dim, lora_rank)
+        else:
+            self.attnpool = AttentionPool2d(input_resolution // 32, embed_dim, heads, output_dim)
 
     def _make_layer(self, planes, blocks, stride=1):
         layers = [Bottleneck(self._inplanes, planes, stride)]
@@ -262,22 +289,6 @@ class ModifiedResNet(nn.Module):
 
         return x
 
-# -----------------------------
-# a new component to support inject lora into clip
-# adapted from ConDU, model_lora.py line 13 to 23
-class LoRALinear(nn.Linear):
-    """在原始 nn.Linear 旁路叠加低秩分解 W + A·B，只训练 A 和 B。"""
-    def __init__(self, in_features, out_features, bias=True, rank=32):
-        super().__init__(in_features, out_features, bias)
-        self.rank = rank
-        self.lora_A = nn.Parameter(torch.randn(in_features, rank) * 0.01)
-        self.lora_B = nn.Parameter(torch.randn(rank, out_features) * 0.01)
-        self.scaling = 1 / (rank ** 0.5)
-
-    def forward(self, x):
-        lora_out = self.scaling * (x @ self.lora_A @ self.lora_B)
-        return super().forward(x) + lora_out
-
 class CLIP(nn.Module):
     def __init__(self,
                  embed_dim: int,
@@ -297,21 +308,19 @@ class CLIP(nn.Module):
                  ):
         super().__init__()
 
-        # 从 kwargs 中提取 LoRA 参数，避免传递给 VisualTransformer/Transformer
-        self.use_lora = kwargs.pop('use_lora', False)
-        self.lora_rank = kwargs.pop('lora_rank', 64)
-
         self.baseline = baseline
         self.context_length = context_length
 
         if isinstance(vision_layers, (tuple, list)):
             vision_heads = vision_width * 32 // 64
+            lora_rank = kwargs.get('lora_rank', 0) # for the AttentionPool2d
             self.visual = ModifiedResNet(
                 layers=vision_layers,
                 output_dim=embed_dim,
                 heads=vision_heads,
                 input_resolution=image_resolution,
-                width=vision_width
+                width=vision_width,
+                lora_rank=lora_rank
             )
         else:
             vision_heads = vision_width // 64
@@ -347,45 +356,12 @@ class CLIP(nn.Module):
 
         self.initialize_parameters()
 
-        if self.use_lora:
-            self._inject_lora()
+        # Freeze non-LoRA params when LoRA block is used (ConDU model_lora.py)
+        if kwargs.get('block_layer') == 'ResidualAttentionBlock_MLP_LoRA' or kwargs.get('lora_rank', 0) > 0:
             self.freeze_non_lora_params()
 
-    def _replace_with_lora(self, linear_layer):
-        """将一个 nn.Linear 替换为 LoRALinear，复制原有权重。"""
-        lora_layer = LoRALinear(
-            linear_layer.in_features,
-            linear_layer.out_features,
-            bias=linear_layer.bias is not None,
-            rank=self.lora_rank
-        )
-        lora_layer.weight = linear_layer.weight
-        if linear_layer.bias is not None:
-            lora_layer.bias = linear_layer.bias
-        return lora_layer
-
-    def _inject_lora(self):
-        """在 MLP 的 fc1/fc2 层注入 LoRA 旁路（对应 ConDU 中 c_fc/c_proj）。"""
-        # 文本 Transformer 的 MLP 层
-        for block in self.transformer.blocks:
-            block.mlp.fc1 = self._replace_with_lora(block.mlp.fc1)
-            block.mlp.fc2 = self._replace_with_lora(block.mlp.fc2)
-
-        # 视觉编码器
-        if isinstance(self.visual, VisualTransformer):
-            for block in self.visual.transformer.blocks:
-                block.mlp.fc1 = self._replace_with_lora(block.mlp.fc1)
-                block.mlp.fc2 = self._replace_with_lora(block.mlp.fc2)
-        elif isinstance(self.visual, ModifiedResNet):
-            # ResNet 的 AttentionPool2d 投影层
-            pool = self.visual.attnpool
-            pool.q_proj = self._replace_with_lora(pool.q_proj)
-            pool.k_proj = self._replace_with_lora(pool.k_proj)
-            pool.v_proj = self._replace_with_lora(pool.v_proj)
-            pool.c_proj = self._replace_with_lora(pool.c_proj)
-
     def freeze_non_lora_params(self):
-        """冻结所有非 LoRA 参数，只有 lora_A 和 lora_B 参与梯度更新。"""
+        """Freeze all non-lora params. Adapted from ConDU.model_lora.py"""
         for name, param in self.named_parameters():
             if 'lora' not in name:
                 param.requires_grad = False

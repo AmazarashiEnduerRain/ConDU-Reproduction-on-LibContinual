@@ -1272,6 +1272,47 @@ class Mlp(nn.Module):
         x = self.drop(x)
         return x
 
+class LoRALinear(nn.Linear):
+    """
+    nn.Linear with a low-rank bypass: W·x + scaling·(x @ A @ B).
+    Only A and B are trained; the original weight stays frozen.
+    Adapted from ConDU, model_lora.py.
+    """
+    def __init__(self, in_features, out_features, bias=True, rank=32):
+        super().__init__(in_features, out_features, bias)
+        self.rank = rank
+        self.lora_A = nn.Parameter(torch.randn(in_features, rank) * 0.01)
+        self.lora_B = nn.Parameter(torch.randn(rank, out_features) * 0.01)
+        self.scaling = 1 / (rank ** 0.5)
+
+    def forward(self, x):
+        lora_out = self.scaling * (x @ self.lora_A @ self.lora_B)
+        return super().forward(x) + lora_out
+
+class Mlp_LoRA(nn.Module):
+    """
+    MLP with LoRA on both fc layers (fc1: d→4d, fc2: 4d→d).
+    Corresponds to ConDU's c_fc / c_proj with LoRALinear.
+    QuickGELU is used as activation.
+    """
+    def __init__(self, in_features, hidden_features=None, out_features=None,
+                 act_layer=QuickGELU, drop=0., lora_rank=64):
+        super().__init__()
+        out_features = out_features or in_features
+        hidden_features = hidden_features or in_features
+        self.fc1 = LoRALinear(in_features, hidden_features, rank=lora_rank)
+        self.act = act_layer()
+        self.fc2 = LoRALinear(hidden_features, out_features, rank=lora_rank)
+        self.drop = nn.Dropout(drop)
+
+    def forward(self, x):
+        x = self.fc1(x)
+        x = self.act(x)
+        x = self.drop(x)
+        x = self.fc2(x)
+        x = self.drop(x)
+        return x
+
 # Blocks
 class ResidualAttentionBlock(nn.Module):
     def __init__(self, 
@@ -1398,6 +1439,43 @@ class ResidualAttentionBlock_MLP(ResidualAttentionBlock):
             self.lora_feature = adapt_x.detach().cpu()
 
         return x
+
+class ResidualAttentionBlock_MLP_LoRA(ResidualAttentionBlock):
+    """
+    ResidualAttentionBlock with LoRA injected into MLP (fc1/fc2).
+    Corresponds to ConDU's ResidualAttentionBlock where c_fc and c_proj
+    are replaced with LoRALinear, and QuickGELU is used as activation.
+    """
+    def __init__(self,
+                 d_model: int,
+                 n_head: int,
+                 mlp_ratio: float = 4.,
+                 qkv_bias: bool = True,
+                 qk_scale: float = None,
+                 attn_drop: float = 0.,
+                 proj_drop: float = 0.,
+                 drop_path: float = 0.,
+                 attn_layer = MultiHeadAttention,
+                 act_layer = QuickGELU,
+                 norm_layer = nn.LayerNorm,
+                 norm_layer_eps = 1e-5,
+                 attn_mask: torch.Tensor = None,
+                 text_or_image = None,
+                 lora_rank: int = 64,
+                 lora_bias: bool = False,
+    ):
+        super().__init__(
+            d_model, n_head, mlp_ratio,
+            qkv_bias, qk_scale, attn_drop, proj_drop, drop_path,
+            attn_layer, act_layer, norm_layer, norm_layer_eps,
+            attn_mask, text_or_image,
+            lora_rank, lora_bias)
+
+        # Override self.mlp from parent with LoRA version
+        self.mlp = Mlp_LoRA(
+            d_model, int(d_model * mlp_ratio),
+            act_layer=act_layer, lora_rank=lora_rank
+        )
 
 class ResidualAttentionBlock_MaskedMLP(ResidualAttentionBlock):
     def __init__(self, 

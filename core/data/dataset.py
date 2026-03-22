@@ -11,6 +11,18 @@ from torch.utils.data.distributed import DistributedSampler
 from continuum.datasets import TinyImageNet200
 from continuum import ClassIncremental
 
+
+# ---------------------------------------------------------------------------
+# Class-name processing utilities (matching ConDU's process_labels behavior)
+# ---------------------------------------------------------------------------
+def _process_classname(name):
+    """Replace underscores with spaces (ConDU's underline_to_space)."""
+    return name.replace("_", " ")
+
+def _process_classnames(classnames):
+    """Apply standard processing to a list of auto-extracted class names."""
+    return [_process_classname(n) for n in classnames]
+
 class ContinualDatasets:
     def __init__(self, dataset, mode, task_num, init_cls_num, inc_cls_num, data_root, cls_map, trfms, batchsize, num_workers, config):
         self.mode = mode
@@ -475,7 +487,13 @@ class MultiDatasetContinualDatasets:
             name_to_cfg = {cfg['name']: cfg for cfg in task_dataset_configs}
             self.task_dataset_configs = [name_to_cfg[cls_map[i]] for i in range(len(cls_map))]
         else:
-            self.cls_map = {i: cfg['name'] for i, cfg in enumerate(task_dataset_configs)}
+            # Optionally shuffle dataset (task) order
+            if config.get('shuffle_tasks', False):
+                indices = list(range(len(self.task_dataset_configs)))
+                rng = random.Random(config.get('seed', 42))
+                rng.shuffle(indices)
+                self.task_dataset_configs = [self.task_dataset_configs[i] for i in indices]
+            self.cls_map = {i: cfg['name'] for i, cfg in enumerate(self.task_dataset_configs)}
 
         # Per-task metadata
         self.task_classnames = []   # list of list of classnames
@@ -492,7 +510,13 @@ class MultiDatasetContinualDatasets:
             ds_name = task_cfg['name']
             ds_root = task_cfg.get('data_root', self.data_root)
             classnames = task_cfg.get('classnames', [])
-            templates = task_cfg.get('templates', [])
+            # Global template override (maps to ConDU's --template flag):
+            # when 'template_override' is set in config, it overrides all
+            # per-dataset templates with a single shared template set.
+            if self.config.get('template_override'):
+                templates = self.config['template_override']
+            else:
+                templates = task_cfg.get('templates', [])
 
             if ds_name in _TV_DATASET_REGISTRY:
                 tv_dataset = _TV_DATASET_REGISTRY[ds_name](
@@ -515,6 +539,9 @@ class MultiDatasetContinualDatasets:
                     classnames = list(raw_ds.classes)
                 elif hasattr(raw_ds, 'categories'):
                     classnames = list(raw_ds.categories)
+                # Apply standard processing to auto-extracted classnames
+                # (underscore to space, matching ConDU's process_labels)
+                classnames = _process_classnames(classnames)
 
             wrapper = TorchvisionDatasetWrapper(tv_dataset, classnames, label_offset=label_offset)
             self.task_classnames.append(classnames)

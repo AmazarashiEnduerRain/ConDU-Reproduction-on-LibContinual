@@ -302,3 +302,239 @@ class SingleDataset(Dataset):
 
     def get_class_names(self):
         return self.labels_name
+
+
+# ============================================================================
+# Multi-Dataset Continual Learning (ConDU-style: each dataset = one task)
+# ============================================================================
+
+# Registry of torchvision dataset constructors.
+# Each entry: name -> callable(location, train, download, transform) -> dataset
+# Custom datasets can be registered via register_tv_dataset().
+def _make_cifar100(location, train, download, transform):
+    return datasets.CIFAR100(root=location, train=train, download=download, transform=transform)
+
+def _make_dtd(location, train, download, transform):
+    split = 'train' if train else 'test'
+    return datasets.DTD(root=location, split=split, download=download, transform=transform)
+
+def _make_mnist(location, train, download, transform):
+    return datasets.MNIST(root=location, train=train, download=download, transform=transform)
+
+def _make_aircraft(location, train, download, transform):
+    split = 'train' if train else 'test'
+    return datasets.FGVCAircraft(root=location, split=split, download=download, transform=transform)
+
+def _make_flowers(location, train, download, transform):
+    split = 'train' if train else 'test'
+    return datasets.Flowers102(root=location, split=split, download=download, transform=transform)
+
+def _make_food(location, train, download, transform):
+    split = 'train' if train else 'test'
+    return datasets.Food101(root=location, split=split, download=download, transform=transform)
+
+def _make_oxfordpet(location, train, download, transform):
+    split = 'trainval' if train else 'test'
+    return datasets.OxfordIIITPet(root=location, split=split, download=download, transform=transform)
+
+#Attention that this dataset need to be downloaded manually!
+def _make_stanfordcars(location, train, download, transform):
+    split = 'train' if train else 'test'
+    return datasets.StanfordCars(root=location, split=split, download=False, transform=transform)
+
+def _make_sun397(location, train, download, transform):
+    full_ds = datasets.SUN397(root=location, download=download, transform=transform)
+    train_size = int(0.8 * len(full_ds))
+    test_size = len(full_ds) - train_size
+    train_ds, test_ds = torch.utils.data.random_split(
+        full_ds, [train_size, test_size],
+        generator=torch.Generator().manual_seed(42) #TODO : uniform seed configuration
+    )
+    return train_ds if train else test_ds
+
+def _make_eurosat(location, train, download, transform):
+    full_ds = datasets.EuroSAT(root=location, download=download, transform=transform)
+    train_size = int(0.8 * len(full_ds))
+    test_size = len(full_ds) - train_size
+    train_ds, test_ds = torch.utils.data.random_split(
+        full_ds, [train_size, test_size],
+        generator=torch.Generator().manual_seed(42)
+    )
+    return train_ds if train else test_ds
+
+def _make_caltech101(location, train, download, transform):
+    full_ds = datasets.Caltech101(root=location, download=download, transform=transform)
+    train_size = int(0.8 * len(full_ds))
+    test_size = len(full_ds) - train_size
+    train_ds, test_ds = torch.utils.data.random_split(
+        full_ds, [train_size, test_size],
+        generator=torch.Generator().manual_seed(42)
+    )
+    return train_ds if train else test_ds
+
+# new datasets can be registered here
+_TV_DATASET_REGISTRY = {
+    'CIFAR100': _make_cifar100,
+    'DTD': _make_dtd,
+    'MNIST': _make_mnist,
+    'Aircraft': _make_aircraft,
+    'Flowers': _make_flowers,
+    'Food': _make_food,
+    'OxfordPet': _make_oxfordpet,
+    'StanfordCars': _make_stanfordcars,
+    'SUN397': _make_sun397,
+    'EuroSAT': _make_eurosat,
+    'Caltech101': _make_caltech101,
+}
+
+def register_tv_dataset(name, factory_fn):
+    """Register a custom torchvision dataset factory.
+
+    Args:
+        name: Dataset name string (used in YAML config).
+        factory_fn: callable(location, train, download, transform) -> Dataset
+    """
+    _TV_DATASET_REGISTRY[name] = factory_fn
+
+class TorchvisionDatasetWrapper(Dataset):
+    """Wraps a torchvision dataset to return {"image": ..., "label": ...} dicts,
+    matching SingleDataset's interface for compatibility with the trainer.
+
+    Also stores classnames and labels_name for the trainer's use.
+    """
+    def __init__(self, tv_dataset, classnames=None, label_offset=0):
+        super().__init__()
+        self.tv_dataset = tv_dataset
+        self.classnames = classnames or []
+        self.labels_name = self.classnames
+        self.label_offset = label_offset
+
+    def __getitem__(self, idx):
+        item = self.tv_dataset[idx]
+        # use label_offset to ensure compatibility
+        if isinstance(item, dict):
+            # different-key compatibility
+            return {"image": item.get("images", item.get("image")),
+                    "label": item.get("labels", item.get("label")) + self.label_offset}
+        image, label = item[0], item[1]
+        return {"image": image, "label": label + self.label_offset}
+
+    def __len__(self):
+        return len(self.tv_dataset)
+
+    def get_class_names(self):
+        return self.labels_name
+
+class MultiDatasetContinualDatasets:
+    """ContinualDatasets for the multi-dataset paradigm (ConDU-style).
+
+    Each task corresponds to a distinct dataset (e.g., Aircraft, DTD, EuroSAT).
+    Provides the same interface as ContinualDatasets so the trainer works unchanged.
+
+    YAML config example:
+        dataset: multi-dataset
+        task_datasets:
+          - {name: Aircraft, classnames: [...]}
+          - {name: DTD, classnames: [...]}
+          - {name: EuroSAT, classnames: [...]}
+        data_root: ./data
+        batch_size: 128
+        num_workers: 4
+
+    Args:
+        mode: 'train' or 'test'.
+        task_dataset_configs: List of dicts, each with at least 'name'.
+            Optional keys: 'classnames', 'templates', 'data_root' (override).
+        data_root: Default data root directory.
+        trfms: Transform (Compose) to apply.
+        batchsize: Batch size.
+        num_workers: Number of DataLoader workers.
+        config: Full config dict.
+    """
+    def __init__(self, mode, task_dataset_configs, data_root, trfms, batchsize, num_workers, config, cls_map=None):
+        self.mode = mode
+        self.task_dataset_configs = task_dataset_configs
+        self.data_root = data_root
+        self.trfms = trfms
+        self.batchsize = batchsize
+        self.num_workers = num_workers
+        self.config = config
+        self.task_num = len(task_dataset_configs)
+
+        # init_cls_num / inc_cls_num are not meaningful for multi-dataset,
+        # but we provide them for interface compatibility.
+        self.init_cls_num = 0
+        self.inc_cls_num = 0
+
+        # cls_map: task_idx -> dataset_name.
+        # When cls_map is passed (e.g., from train loader to test loader),
+        # reorder task_dataset_configs to match the train ordering.
+        if cls_map is not None:
+            self.cls_map = cls_map
+            # Reorder task_dataset_configs to match cls_map ordering
+            name_to_cfg = {cfg['name']: cfg for cfg in task_dataset_configs}
+            self.task_dataset_configs = [name_to_cfg[cls_map[i]] for i in range(len(cls_map))]
+        else:
+            self.cls_map = {i: cfg['name'] for i, cfg in enumerate(task_dataset_configs)}
+
+        # Per-task metadata
+        self.task_classnames = []   # list of list of classnames
+        self.task_templates = []    # list of list of templates
+
+        self.create_loaders()
+
+    def create_loaders(self):
+        self.dataloaders = []
+        is_train = (self.mode == 'train')
+        label_offset = 0
+
+        for task_cfg in self.task_dataset_configs:
+            ds_name = task_cfg['name']
+            ds_root = task_cfg.get('data_root', self.data_root)
+            classnames = task_cfg.get('classnames', [])
+            templates = task_cfg.get('templates', [])
+
+            if ds_name in _TV_DATASET_REGISTRY:
+                tv_dataset = _TV_DATASET_REGISTRY[ds_name](
+                    location=ds_root,
+                    train=is_train,
+                    download=True,
+                    transform=self.trfms,
+                )
+            else:
+                raise ValueError(
+                    f"Unknown dataset '{ds_name}'. "
+                    f"Available: {list(_TV_DATASET_REGISTRY.keys())}. "
+                    f"Use register_tv_dataset() to add custom datasets."
+                )
+
+            # Try to extract classnames from torchvision dataset if not provided
+            if not classnames:
+                raw_ds = tv_dataset.dataset if hasattr(tv_dataset, 'dataset') else tv_dataset
+                if hasattr(raw_ds, 'classes'):
+                    classnames = list(raw_ds.classes)
+                elif hasattr(raw_ds, 'categories'):
+                    classnames = list(raw_ds.categories)
+
+            wrapper = TorchvisionDatasetWrapper(tv_dataset, classnames, label_offset=label_offset)
+            self.task_classnames.append(classnames)
+            self.task_templates.append(templates)
+
+            self.dataloaders.append(DataLoader(
+                wrapper,
+                shuffle=is_train,
+                batch_size=self.batchsize,
+                drop_last=False,
+                num_workers=self.num_workers,
+                pin_memory=self.config.get('pin_memory', False),
+            ))
+
+            label_offset += len(classnames)
+
+    def get_loader(self, task_idx):
+        """Same interface as ContinualDatasets.get_loader."""
+        assert 0 <= task_idx < self.task_num
+        if self.mode == 'train':
+            return self.dataloaders[task_idx]
+        else:
+            return self.dataloaders[:task_idx + 1]

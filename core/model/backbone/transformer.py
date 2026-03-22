@@ -1250,7 +1250,6 @@ class MultiHeadAttention_MultiMaskedLoRA3(MultiHeadAttention_MaskedLoRA):
 
         return x, x, probs
 
-
 # MLP
 class Mlp(nn.Module):
     """ MLP as used in Vision Transformer, MLP-Mixer and related networks
@@ -1445,6 +1444,7 @@ class ResidualAttentionBlock_MLP_LoRA(ResidualAttentionBlock):
     ResidualAttentionBlock with LoRA injected into MLP (fc1/fc2).
     Corresponds to ConDU's ResidualAttentionBlock where c_fc and c_proj
     are replaced with LoRALinear, and QuickGELU is used as activation.
+    Change the value of the key "block_layer" so that LoRA injects into transformer.
     """
     def __init__(self,
                  d_model: int,

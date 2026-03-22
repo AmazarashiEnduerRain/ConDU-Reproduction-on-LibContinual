@@ -5,7 +5,7 @@ import core.data.custom_transforms as cstf
 
 from torchvision import datasets, transforms
 from torchvision.transforms import Compose, Resize, CenterCrop, ToTensor, Normalize
-from .dataset import ContinualDatasets, ImbalancedDatasets
+from .dataset import ContinualDatasets, ImbalancedDatasets, MultiDatasetContinualDatasets
 from .data import transform_classes
 from PIL import Image
 try:
@@ -19,7 +19,7 @@ def _create_transforms(cfg):
 
     for item in cfg:
         for func_name, params in item.items():
-        
+
             # Convert str to enum, if required
             for k, v in params.items():
                 if isinstance(v, str):
@@ -29,7 +29,17 @@ def _create_transforms(cfg):
                         pass
 
             if func_name in cstf.custom_trfm_names:
+                # Bare function transforms (no params) — used directly
                 transform = getattr(cstf, func_name)
+            elif func_name in cstf.custom_trfm_factory_names:
+                # Factory transforms — called with params, return Compose or transform
+                # support ConDU
+                result = getattr(cstf, func_name)(**params)
+                if isinstance(result, transforms.Compose):
+                    # Factory returned a Compose: unwrap and extend (avoid nested Compose)
+                    transform_list.extend(result.transforms)
+                    continue
+                transform = result
             else:
                 transform = getattr(transforms, func_name)(**params)
 
@@ -39,6 +49,8 @@ def _create_transforms(cfg):
 
 def get_augment(config, mode='train'):
     # Special judge for RAPF
+    # Now it can be used through the YAML configuration.
+    # Check custom_transforms for more.
     if 'is_rapf' in config.keys() and config['is_rapf']:
         def _convert_image_to_rgb(image):
             return image.convert("RGB")
@@ -85,7 +97,6 @@ def get_dataloader(config, mode, cls_map=None):
     Returns:
         Dataloaders (list): a list of dataloaders
     '''
-
     task_num = config['task_num']
     init_cls_num = config['init_cls_num']
     inc_cls_num = config['inc_cls_num']
@@ -126,4 +137,46 @@ def get_dataloader(config, mode, cls_map=None):
         return ImbalancedDatasets(mode, task_num, init_cls_num, inc_cls_num, data_root, cls_map, trfms, batch_size, num_workers, config['imb_type'], config['imb_factor'], config['shuffle'])
 
     return ContinualDatasets(dataset, mode, task_num, init_cls_num, inc_cls_num, data_root, cls_map, trfms, batch_size, num_workers, config)
-    
+
+
+def get_multi_dataset_dataloader(config, mode, cls_map=None):
+    """Initialize dataloaders for multi-dataset continual learning (ConDU-style).
+
+    Each task is a distinct dataset. Config must contain 'task_datasets' list.
+
+    YAML config example:
+        dataset: multi-dataset
+        task_datasets:
+          - name: Aircraft
+          - name: DTD
+          - name: EuroSAT
+          - name: CIFAR100
+          ...
+        data_root: ./data
+        batch_size: 128
+        num_workers: 4
+
+    Args:
+        config (dict): Parsed config dict with 'task_datasets' key.
+        mode (str): 'train' or 'test'.
+        cls_map (dict): Task-to-dataset mapping from train loader.
+            When building test loaders, pass train_loaders.cls_map to ensure
+            consistent task ordering between train and test.
+
+    Returns:
+        MultiDatasetContinualDatasets with the same interface as ContinualDatasets.
+    """
+    task_dataset_configs = config['task_datasets']
+    data_root = config['data_root']
+    num_workers = config['num_workers']
+
+    trfms = get_augment(config, mode)
+
+    if f'{mode}_batch_size' in config:
+        batch_size = config[f'{mode}_batch_size']
+    else:
+        batch_size = config['batch_size']
+
+    return MultiDatasetContinualDatasets(
+        mode, task_dataset_configs, data_root, trfms, batch_size, num_workers, config, cls_map
+    )

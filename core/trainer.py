@@ -23,6 +23,9 @@ from copy import deepcopy
 
 from core.scheduler import CosineSchedule, PatienceSchedule, CosineAnnealingWarmUp
 
+from LibContinual.core.data import get_multi_dataset_dataloader
+
+
 class Trainer(object):
     """
     The Trainer.
@@ -214,7 +217,7 @@ class Trainer(object):
     def _init_dataloader(self, config):
         '''
         Init DataLoader
-
+        Change! Support multidataset_dataloader.
         Args:
             config (dict): Parsed config file.
 
@@ -222,9 +225,12 @@ class Trainer(object):
             train_loaders (list): Each task's train dataloader.
             test_loaders (list): Each task's test dataloader.
         '''
-
-        train_loaders = get_dataloader(config, "train")
-        test_loaders = get_dataloader(config, "test", cls_map=train_loaders.cls_map)
+        if config['dataset'] == 'multi-dataset':
+            train_loaders = get_multi_dataset_dataloader(config, "train")
+            test_loaders = get_multi_dataset_dataloader(config, "test", cls_map=train_loaders.cls_map)
+        else:
+            train_loaders = get_dataloader(config, "train")
+            test_loaders = get_dataloader(config, "test", cls_map=train_loaders.cls_map)
 
         # Add DistributedSampler to each dataloader
         if self.distribute:

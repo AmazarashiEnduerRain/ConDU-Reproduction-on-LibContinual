@@ -49,21 +49,22 @@ class ConDU(Finetune):
         self.task_rescalers = []       # per-task rescaling factors (list of scalar tensor)
         self.prototype_sets = []       # per-task prototypes (list of list[tensor])
 
-        # ---- few-shot config ----
-        # few_shot=0 means use full dataset; few_shot=K means sample K images per class
-        self.few_shot = kwargs.get('few_shot', 0)
+        # ---- training config ----
+        self.few_shot = kwargs.get('few_shot', 0)       # 0 = full dataset
+        self.label_smoothing = kwargs.get('label_smoothing', 0.0)
         self.few_shot_loader = None  # replaced DataLoader when few_shot > 0
 
-        # ---- per-task metadata (set in before_task, used in after_task) ----
+        # ---- per-task metadata (set in before_task, used in observe/after_task) ----
         self.current_classnames = None  # list of class name strings for current task
         self.current_templates = None   # list of template callables for current task
         self.current_label_offset = 0   # label offset for current task
+        self.current_text_tokens = None # pre-tokenized text for current task classes
+
 
     # ------------------------------------------------------------------
     # Delta model core operations
     # (Ported from ConDU/src/delta_models.py)
     # ------------------------------------------------------------------
-
     def _compute_delta(self):
         """Compute delta model: current backbone state - pretrained state.
 
@@ -350,6 +351,13 @@ class ConDU(Finetune):
             getattr(dataset, 'templates', [])
         )
 
+        # Pre-tokenize class texts for observe() — only needs to be done once per task.
+        # Uses the first template to generate one text per class, matching original
+        # finetune.py line 99: texts = [template(x) for x in classnames]
+        template = self.current_templates[0]
+        texts = [template(c) for c in self.current_classnames]
+        self.current_text_tokens = tokenize(texts).to(self.device)
+
         # Few-shot: sample K images per class, store loader for trainer to pick up
         if self.few_shot > 0:
             self.few_shot_loader = self._build_few_shot_loader(train_loader)
@@ -363,9 +371,40 @@ class ConDU(Finetune):
         """
         Training step: CLIP-style cross-entropy loss.
 
-        Computes image features and text embeddings, then calculates
-        cross-entropy loss on the cosine similarity logits.
+        Mirrors ConDU/src/models/finetune.py lines 137-150.
+        In whole-mode training, both text and image encoders are updated.
+        Labels are converted from global (libcontinual) to local (0-based) for CE loss.
+
+        Returns:
+            pred: predicted class indices (global labels)
+            acc: accuracy for this batch (float)
+            loss: scalar loss tensor (backward is handled by the trainer)
         """
+        images = data['image'].to(self.device)
+        labels = data['label'].to(self.device)
+        local_labels = labels - self.current_label_offset
+
+        # Text embeddings (re-computed each step so gradients flow through text encoder)
+        text_features = self.backbone.encode_text(self.current_text_tokens)
+        text_features = text_features / text_features.norm(dim=-1, keepdim=True)
+
+        # Image embeddings
+        image_features = self.backbone.encode_image(images)
+        image_features = image_features / image_features.norm(dim=-1, keepdim=True)
+
+        # Cosine similarity logits scaled by learned temperature
+        logit_scale = self.backbone.logit_scale.exp()
+        logits_per_image = logit_scale * image_features @ text_features.t()
+
+        # Cross-entropy loss with optional label smoothing
+        loss = F.cross_entropy(logits_per_image, local_labels,
+                               label_smoothing=self.label_smoothing)
+
+        # Accuracy (convert predictions back to global labels for consistency)
+        pred = torch.argmax(logits_per_image, dim=1) + self.current_label_offset
+        acc = torch.sum(pred == labels).item() / images.size(0)
+
+        return pred, acc, loss
 
     def after_task(self, task_idx, buffer, train_loader, test_loaders):
         """

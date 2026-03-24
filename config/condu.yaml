@@ -152,12 +152,12 @@ optimizer:
   kwargs:
     lr: 0.001
     weight_decay: 0.0
-    betas: [0.9, 0.999]
+    betas: [0.9, 0.999] # beta1 must be 0.9(as ConDU); beta2 can be configured by yourself
 
 lr_scheduler:
-  name: CosineAnnealingLR
+  name: CosineAnnealingWarmUpConDU
   kwargs:
-    T_max: 10
+    warmup_length: 200
 
 # --- Backbone ---
 backbone:

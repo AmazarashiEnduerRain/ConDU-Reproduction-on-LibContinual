@@ -88,6 +88,49 @@ class CosineAnnealingWarmUp(_LRScheduler):
         assert self.T_max > 0, 'CosineAnnealingWarmUp is called with T_max <= 0, Check your code'
         return self.get_lr()
 
+class CosineAnnealingWarmUpConDU(_LRScheduler):
+    """Cosine annealing with linear warmup, ported from ConDU (src/utils.py cosine_lr).
+
+    Difference from CosineAnnealingWarmUp:
+      CosineAnnealingWarmUp uses `last_epoch / T_max` in the cosine phase,
+      which causes an lr jump at the warmup-to-cosine transition because the
+      cosine curve does not start at 1.0 when last_epoch = warmup_length.
+
+      This class subtracts warmup_length so that the cosine phase runs from 0
+      to (T_max - warmup_length), ensuring:
+        - warmup last step  -> lr = base_lr
+        - cosine first step -> lr = base_lr  (no discontinuity)
+        - cosine last step  -> lr ≈ 0
+
+    This scheduler is stepped per-iteration (not per-epoch).
+    Set T_max = total_iterations and warmup_length = number of warmup iterations.
+    """
+
+    def __init__(self, optimizer, warmup_length, T_max=0, last_epoch=-1):
+        self.warmup_length = warmup_length
+        self.T_max = T_max
+        self.last_epoch = last_epoch
+        super().__init__(optimizer, last_epoch)
+
+    def cosine_lr(self, base_lr):
+        e = self.last_epoch - self.warmup_length
+        es = self.T_max - self.warmup_length
+        return base_lr * 0.5 * (1 + math.cos(math.pi * e / es))
+
+    def warmup_lr(self, base_lr):
+        return base_lr * (self.last_epoch + 1) / self.warmup_length
+
+    def get_lr(self):
+        if self.last_epoch < self.warmup_length:
+            return [self.warmup_lr(base_lr) for base_lr in self.base_lrs]
+        else:
+            return [self.cosine_lr(base_lr) for base_lr in self.base_lrs]
+
+    def get_last_lr(self):
+        assert self.T_max > 0, 'CosineAnnealingWarmUpConDU is called with T_max <= 0, Check your code'
+        return self.get_lr()
+
+
 class PatienceSchedule(_LRScheduler):
 
     def __init__(self, optimizer, patience, factor):

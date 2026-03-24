@@ -21,7 +21,7 @@ from core.utils import Logger, fmt_date_str
 from torch.optim.lr_scheduler import MultiStepLR, LambdaLR
 from copy import deepcopy
 
-from core.scheduler import CosineSchedule, PatienceSchedule, CosineAnnealingWarmUp
+from core.scheduler import CosineSchedule, PatienceSchedule, CosineAnnealingWarmUp, CosineAnnealingWarmUpConDU
 
 from LibContinual.core.data import get_multi_dataset_dataloader
 
@@ -179,6 +179,10 @@ class Trainer(object):
             T_max = len(self.train_loader.get_loader(self.task_idx))
             T_max *= init_epoch if self.task_idx == 0 else config['epoch']
             scheduler = CosineAnnealingWarmUp(optimizer, config['lr_scheduler']['kwargs']['warmup_length'], T_max)
+        elif config['lr_scheduler']['name'] == "CosineAnnealingWarmUpConDU":
+            T_max = len(self.train_loader.get_loader(self.task_idx))
+            T_max *= init_epoch if self.task_idx == 0 else config['epoch']
+            scheduler = CosineAnnealingWarmUpConDU(optimizer, config['lr_scheduler']['kwargs']['warmup_length'], T_max)
         else:
             scheduler = get_instance(torch.optim.lr_scheduler, "lr_scheduler", config, optimizer=optimizer)
 
@@ -406,6 +410,8 @@ class Trainer(object):
                         if self.rank == 0:
                             print(f"{self.scheduler.get_last_lr()} < {self.config['lr_scheduler']['kwargs']['stopping_lr']}, stopping this task now")
                         break
+                elif self.config['lr_scheduler']['name'] == "CosineAnnealingWarmUpConDU":
+                    pass  # already stepped per-iteration in _train
                 else:
                     self.scheduler.step()
 
@@ -593,7 +599,7 @@ class Trainer(object):
             batch['batch_id'] = b
 
             # These method's LR is updated every iterations, not epochs
-            if self.config['classifier']['name'] in ['MOE_ADAPTER4CL', 'DMNSP', 'DMNSP_CIL']:
+            if self.config['classifier']['name'] in ['MOE_ADAPTER4CL', 'DMNSP', 'DMNSP_CIL', 'ConDU']:
                 self.scheduler.step(total * epoch_idx + b)
 
             if self.config["classifier"]["name"] in ['TRGP', 'DMNSP', 'DMNSP_CIL', 'TRGP_CLIP', 

@@ -566,3 +566,22 @@ class MultiDatasetContinualDatasets:
             return self.dataloaders[task_idx]
         else:
             return self.dataloaders[:task_idx + 1]
+
+
+class DictTensorDataset(Dataset):
+    """Wraps image/label tensors and yields dicts {'image': ..., 'label': ...},
+    matching the format expected by libcontinual's training loop.
+
+    Used by ConDU's few-shot sampling to build a replacement DataLoader
+    that is compatible with the standard observe(data) interface.
+    """
+
+    def __init__(self, images, labels):
+        self.images = images
+        self.labels = labels
+
+    def __len__(self):
+        return len(self.images)
+
+    def __getitem__(self, idx):
+        return {'image': self.images[idx], 'label': self.labels[idx]}

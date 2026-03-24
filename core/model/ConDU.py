@@ -16,6 +16,8 @@ import copy
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.data import DataLoader
+from core.data.dataset import DictTensorDataset
 
 from . import Finetune
 from .backbone.clip import tokenize
@@ -46,6 +48,11 @@ class ConDU(Finetune):
         self.task_masks = []           # per-task boolean masks (list of dict)
         self.task_rescalers = []       # per-task rescaling factors (list of scalar tensor)
         self.prototype_sets = []       # per-task prototypes (list of list[tensor])
+
+        # ---- few-shot config ----
+        # few_shot=0 means use full dataset; few_shot=K means sample K images per class
+        self.few_shot = kwargs.get('few_shot', 0)
+        self.few_shot_loader = None  # replaced DataLoader when few_shot > 0
 
         # ---- per-task metadata (set in before_task, used in after_task) ----
         self.current_classnames = None  # list of class name strings for current task
@@ -283,6 +290,44 @@ class ConDU(Finetune):
                 result.append(t)
         return result
 
+    def _build_few_shot_loader(self, train_loader):
+        """Sample at most K images per class from train_loader to build a few-shot DataLoader.
+
+        Mirrors ConDU/src/models/few_shot_finetune.py lines 37-58.
+        Labels in the returned loader are global (consistent with libcontinual convention).
+
+        Args:
+            train_loader: original task DataLoader (yields dicts with 'image' and 'label')
+
+        Returns:
+            DataLoader over a TensorDataset of (image, label) pairs
+        """
+        few_shot_data = {}  # {global_label: [image_tensor, ...]}
+        for batch in train_loader:
+            images, labels = batch['image'], batch['label']
+            for image, label in zip(images, labels):
+                label_int = label.item()
+                if label_int not in few_shot_data:
+                    few_shot_data[label_int] = []
+                if len(few_shot_data[label_int]) < self.few_shot:
+                    few_shot_data[label_int].append(image)
+
+        few_shot_images = []
+        few_shot_labels = []
+        for label, images in few_shot_data.items():
+            few_shot_images.extend(images)
+            few_shot_labels.extend([label] * len(images))
+
+        few_shot_images = torch.stack(few_shot_images)
+        few_shot_labels = torch.tensor(few_shot_labels)
+        few_shot_dataset = DictTensorDataset(few_shot_images, few_shot_labels)
+
+        return DataLoader(
+            few_shot_dataset,
+            batch_size=self.kwargs.get('batch_size', 64),
+            shuffle=True,
+        )
+
     def before_task(self, task_idx, buffer, train_loader, test_loaders):
         """
         Prepare model for a new task.
@@ -290,7 +335,8 @@ class ConDU(Finetune):
         Steps:
         1. On first task: snapshot pretrained weights (backbone is on device now)
         2. Capture per-task metadata (classnames, templates, label_offset)
-        3. Reset model to pretrained weights for fresh fine-tuning
+        3. If few-shot mode: sample K images per class, build replacement DataLoader
+        4. Reset model to pretrained weights for fresh fine-tuning
         """
         # Capture pretrained state once, after trainer has moved model to device
         if self.pretrained_state is None:
@@ -303,6 +349,12 @@ class ConDU(Finetune):
         self.current_templates = self._ensure_callable_templates(
             getattr(dataset, 'templates', [])
         )
+
+        # Few-shot: sample K images per class, store loader for trainer to pick up
+        if self.few_shot > 0:
+            self.few_shot_loader = self._build_few_shot_loader(train_loader)
+        else:
+            self.few_shot_loader = None
 
         # Each task starts from pretrained weights (not from previous task's finetuned weights)
         self._reset_to_pretrained()

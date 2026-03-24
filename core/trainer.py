@@ -331,6 +331,10 @@ class Trainer(object):
                     num_workers = self.config['num_workers']
                 )
             
+            # ConDU few-shot: replace dataloader with few-shot sampled loader
+            if method_name == 'ConDU' and hasattr(model, 'few_shot_loader') and model.few_shot_loader is not None:
+                dataloader = model.few_shot_loader
+
             if method_name in ["LoRAsub_DRS"]:
                 print('Replacing Optim & Scheduler')
                 self.optimizer = self.model.get_optimizer(self.config['optimizer']['kwargs']['lr'], self.config['optimizer']['kwargs']['weight_decay'])

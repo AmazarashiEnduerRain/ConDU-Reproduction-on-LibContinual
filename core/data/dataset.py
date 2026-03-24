@@ -414,12 +414,13 @@ class TorchvisionDatasetWrapper(Dataset):
 
     Also stores classnames and labels_name for the trainer's use.
     """
-    def __init__(self, tv_dataset, classnames=None, label_offset=0):
+    def __init__(self, tv_dataset, classnames=None, label_offset=0, templates=None):
         super().__init__()
         self.tv_dataset = tv_dataset
         self.classnames = classnames or []
         self.labels_name = self.classnames
         self.label_offset = label_offset
+        self.templates = templates or []
 
     def __getitem__(self, idx):
         item = self.tv_dataset[idx]
@@ -543,7 +544,7 @@ class MultiDatasetContinualDatasets:
                 # (underscore to space, matching ConDU's process_labels)
                 classnames = _process_classnames(classnames)
 
-            wrapper = TorchvisionDatasetWrapper(tv_dataset, classnames, label_offset=label_offset)
+            wrapper = TorchvisionDatasetWrapper(tv_dataset, classnames, label_offset=label_offset, templates=templates)
             self.task_classnames.append(classnames)
             self.task_templates.append(templates)
 

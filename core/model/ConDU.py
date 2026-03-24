@@ -47,6 +47,11 @@ class ConDU(Finetune):
         self.task_rescalers = []       # per-task rescaling factors (list of scalar tensor)
         self.prototype_sets = []       # per-task prototypes (list of list[tensor])
 
+        # ---- per-task metadata (set in before_task, used in after_task) ----
+        self.current_classnames = None  # list of class name strings for current task
+        self.current_templates = None   # list of template callables for current task
+        self.current_label_offset = 0   # label offset for current task
+
     # ------------------------------------------------------------------
     # Delta model core operations
     # (Ported from ConDU/src/delta_models.py)
@@ -198,18 +203,85 @@ class ConDU(Finetune):
         self.backbone.load_state_dict(self.pretrained_state, strict=False)
 
     def _compute_prototypes(self, train_loader):
-        """
-        Compute prototypes for the current task's classes.
+        """Compute prototypes for the current task's classes.
 
-        Prototype = average of (text_feature + mean_image_feature) / 2,
-        computed using the pretrained model.
+        Prototype = (mean_image_feature + mean_text_feature) / 2, normalized.
+        Computed using the pretrained model (backbone must be in pretrained state
+        when this is called).
+
+        Ported from ConDU/src/models/finetune.py lines 162-201.
 
         Args:
             train_loader: DataLoader for the current task
 
         Returns:
-            prototypes: list of normalized prototype tensors per class
+            prototypes: list of normalized prototype tensors, one per class
         """
+        classnames = self.current_classnames
+        templates = self.current_templates
+        label_offset = self.current_label_offset
+        num_classes = len(classnames)
+        feat_dim = self.feat_dim
+
+        features_sum = torch.zeros(num_classes, feat_dim, device=self.device)
+        sample_counts = torch.zeros(num_classes, dtype=torch.long, device=self.device)
+
+        self.backbone.eval()
+        with torch.no_grad():
+            # Step 1: accumulate image features per class
+            for batch in train_loader:
+                images = batch['image'].to(self.device)
+                labels = batch['label'].to(self.device)
+                # Convert global labels to local (0-based) indices
+                local_labels = labels - label_offset
+
+                image_features = self.backbone.encode_image(images)
+                image_features = image_features / image_features.norm(dim=-1, keepdim=True)
+                # Sanity check: catch feat_dim misconfiguration early
+                assert image_features.shape[-1] == feat_dim, (
+                    f"feat_dim mismatch: config says {feat_dim}, "
+                    f"but backbone outputs {image_features.shape[-1]}"
+                )
+
+                features_sum.index_add_(0, local_labels, image_features)
+                for lb in local_labels:
+                    sample_counts[lb] += 1
+
+            # Step 2: compute text features and combine into prototypes
+            prototypes = []
+            for class_idx, classname in enumerate(classnames):
+                texts = [t(classname) for t in templates]
+                text_tokens = tokenize(texts).to(self.device)
+                text_features = self.backbone.encode_text(text_tokens)
+                text_features = text_features / text_features.norm(dim=-1, keepdim=True)
+                text_feature_avg = text_features.mean(dim=0)
+
+                if sample_counts[class_idx] > 0:
+                    image_feature_avg = features_sum[class_idx] / sample_counts[class_idx]
+                    prototype = (image_feature_avg + text_feature_avg) / 2
+                else:
+                    prototype = text_feature_avg
+
+                prototype = prototype / prototype.norm()
+                prototypes.append(prototype)
+        return prototypes
+
+    @staticmethod
+    def _ensure_callable_templates(templates):
+        """Convert template strings from yaml config to callables.
+
+        If templates is empty, falls back to a single generic template.
+        """
+        if not templates:
+            return [lambda c: f"a photo of a {c}."]
+        result = []
+        for t in templates:
+            if isinstance(t, str):
+                result.append(lambda c, fmt=t: fmt.format(c=c))
+            else:
+                # Already a callable (e.g. passed programmatically)
+                result.append(t)
+        return result
 
     def before_task(self, task_idx, buffer, train_loader, test_loaders):
         """
@@ -217,11 +289,20 @@ class ConDU(Finetune):
 
         Steps:
         1. On first task: snapshot pretrained weights (backbone is on device now)
-        2. Reset model to pretrained weights for fresh fine-tuning
+        2. Capture per-task metadata (classnames, templates, label_offset)
+        3. Reset model to pretrained weights for fresh fine-tuning
         """
         # Capture pretrained state once, after trainer has moved model to device
         if self.pretrained_state is None:
             self.pretrained_state = copy.deepcopy(self.backbone.state_dict())
+
+        # Capture per-task metadata from the dataset wrapper
+        dataset = train_loader.dataset
+        self.current_classnames = dataset.get_class_names()
+        self.current_label_offset = dataset.label_offset
+        self.current_templates = self._ensure_callable_templates(
+            getattr(dataset, 'templates', [])
+        )
 
         # Each task starts from pretrained weights (not from previous task's finetuned weights)
         self._reset_to_pretrained()

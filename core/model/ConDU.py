@@ -53,6 +53,10 @@ class ConDU(Finetune):
         self.label_smoothing = kwargs.get('label_smoothing', 0.0)
         self.few_shot_loader = None  # replaced DataLoader when few_shot > 0
 
+        # ---- ablation switches ----
+        self.use_rescaler = kwargs.get('use_rescaler', True)
+        self.expert_prototype = kwargs.get('expert_prototype', False)
+
         # ---- per-task metadata (set in before_task, used in observe/after_task) ----
         self.current_classnames = None  # list of class name strings for current task
         self.current_templates = None   # list of template callables for current task
@@ -226,7 +230,7 @@ class ConDU(Finetune):
             delta_recon: dict mapping parameter names to reconstructed delta tensors
         """
         mask = self.task_masks[task_idx]
-        rescaler = self.task_rescalers[task_idx]
+        rescaler = self.task_rescalers[task_idx] if self.use_rescaler else 1.0
         delta_recon = {}
         for n in self.unified_delta:
             delta_recon[n] = self.unified_delta[n] * mask[n] * rescaler
@@ -440,8 +444,14 @@ class ConDU(Finetune):
         self.task_masks = masks
         self.task_rescalers = rescalers
 
-        # Step 4: compute prototypes using pretrained model
-        self._reset_to_pretrained()
+        # Step 4: compute prototypes
+        if self.expert_prototype:
+            # Ablation: use current task's expert for prototype computation
+            current_delta = self._decouple_delta(task_idx)
+            self._load_state_from_delta(current_delta)
+        else:
+            # Default: use pretrained model
+            self._reset_to_pretrained()
         prototypes = self._compute_prototypes(train_loader)
         self.prototype_sets.append(prototypes)
 
@@ -579,20 +589,34 @@ class ConDU(Finetune):
         self._ensure_agnostic_cache(target_task)
 
         with torch.no_grad():
-            # ---- Step 1: pretrained image features + prototype ranking ----
-            self._reset_to_pretrained()
-            self.backbone.eval()
-            pretrained_image_features = self.backbone.encode_image(images)
-            pretrained_image_features = pretrained_image_features / pretrained_image_features.norm(dim=-1, keepdim=True)
+            # ---- Step 1: prototype ranking ----
+            if self.expert_prototype:
+                # Ablation: compute similarity in each expert's feature space
+                session_sims = []
+                for t, protos in enumerate(self._cache_protos_stacked):
+                    self._load_state_from_delta(self._cache_expert_deltas[t])
+                    self.backbone.eval()
+                    expert_feat = self.backbone.encode_image(images)
+                    expert_feat = expert_feat / expert_feat.norm(dim=-1, keepdim=True)
+                    similarities = F.cosine_similarity(
+                        expert_feat.unsqueeze(1), protos.unsqueeze(0), dim=2
+                    )
+                    session_sims.append(similarities.max(dim=1)[0])
+            else:
+                # Default: compute similarity in pretrained feature space
+                self._reset_to_pretrained()
+                self.backbone.eval()
+                pretrained_image_features = self.backbone.encode_image(images)
+                pretrained_image_features = pretrained_image_features / pretrained_image_features.norm(dim=-1, keepdim=True)
+                session_sims = []
+                for protos in self._cache_protos_stacked:
+                    similarities = F.cosine_similarity(
+                        pretrained_image_features.unsqueeze(1),
+                        protos.unsqueeze(0),
+                        dim=2
+                    )
+                    session_sims.append(similarities.max(dim=1)[0])
 
-            session_sims = []
-            for protos in self._cache_protos_stacked:
-                similarities = F.cosine_similarity(
-                    pretrained_image_features.unsqueeze(1),  # (B, 1, dim)
-                    protos.unsqueeze(0),                     # (1, num_protos, dim)
-                    dim=2
-                )
-                session_sims.append(similarities.max(dim=1)[0])
             session_sims = torch.stack(session_sims, dim=1)  # (B, num_tasks)
 
             # Model order: pretrained (index 0) always first, experts sorted by similarity
@@ -603,6 +627,10 @@ class ConDU(Finetune):
             ], dim=1)  # (B, num_tasks + 1)
 
             # ---- Step 2: all models compute logits ----
+            self._reset_to_pretrained()
+            self.backbone.eval()
+            pretrained_image_features = self.backbone.encode_image(images)
+            pretrained_image_features = pretrained_image_features / pretrained_image_features.norm(dim=-1, keepdim=True)
             logits_pretrained = 100.0 * pretrained_image_features @ self._cache_zw_pretrained
             logits_list = [logits_pretrained]
 

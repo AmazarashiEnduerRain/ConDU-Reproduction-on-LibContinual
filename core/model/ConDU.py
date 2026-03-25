@@ -65,6 +65,13 @@ class ConDU(Finetune):
         self.all_templates = []     # list of list[callable], one per task
         self.all_label_offsets = [] # list of int, one per task
 
+        # ---- inference cache (populated lazily, invalidated on new task) ----
+        # Avoids redundant zero-shot weight / delta recomputation across batches.
+        self._cache_target_task = None           # which target task the cache is for
+        self._cache_zw_pretrained = None         # (feat_dim, C) pretrained zero-shot weights
+        self._cache_zw_experts = None            # list of (feat_dim, C) per expert
+        self._cache_expert_deltas = None         # list of delta dicts per task
+        self._cache_protos_stacked = None        # list of (num_classes_t, dim) tensors
 
     # ------------------------------------------------------------------
     # Delta model core operations
@@ -453,6 +460,9 @@ class ConDU(Finetune):
         self.all_templates.append(self.current_templates)
         self.all_label_offsets.append(self.current_label_offset)
 
+        # Invalidate inference cache (unified_delta / triggers / prototypes changed)
+        self._cache_target_task = None
+
     def _zeroshot_classifier(self, classnames, templates, model):
         """Compute zero-shot classification weights from text encoder.
 
@@ -503,7 +513,7 @@ class ConDU(Finetune):
         if task_id is not None:
             return self._inference_task_aware(images, labels, task_id)
         else:
-            raise NotImplementedError("task-agnostic inference not yet implemented")
+            return self._inference_task_agnostic(images, labels)
 
     def _inference_task_aware(self, images, labels, task_id):
         """Task-aware inference: use the specified task's expert directly.
@@ -543,6 +553,141 @@ class ConDU(Finetune):
             pred = local_pred + label_offset
 
         acc = torch.sum(pred == labels).item() / images.size(0)
+        return pred, acc
+
+    def _infer_task_from_labels(self, labels):
+        """Infer which task a batch belongs to based on global label range.
+
+        Returns task index by checking which label_offset range the labels fall into.
+        Assumes all labels in the batch come from the same task.
+        """
+        label_val = labels[0].item()
+        for t in range(len(self.all_label_offsets) - 1, -1, -1):
+            if label_val >= self.all_label_offsets[t]:
+                return t
+        return 0
+
+    def _ensure_agnostic_cache(self, target_task):
+        """Build or reuse the inference cache for the given target task.
+
+        Caches zero-shot weights (pretrained + all experts), decoupled deltas,
+        and stacked prototypes. These are all independent of the input batch and
+        only change when target_task changes or after a new task is trained
+        (signaled by _cache_target_task being reset to None in after_task).
+
+        This mirrors the original agnostic_evaluate() which pre-computes all
+        of these before entering the batch loop (lines 137-187).
+        """
+        if self._cache_target_task == target_task:
+            return  # cache is valid
+
+        num_tasks = len(self.task_masks)
+        classnames = self.all_classnames[target_task]
+        templates = self.all_templates[target_task]
+
+        with torch.no_grad():
+            # Cache decoupled deltas (avoid recomputing from unified each batch)
+            self._cache_expert_deltas = [
+                self._decouple_delta(t) for t in range(num_tasks)
+            ]
+
+            # Cache zero-shot weights: pretrained
+            self._reset_to_pretrained()
+            self.backbone.eval()
+            self._cache_zw_pretrained = self._zeroshot_classifier(
+                classnames, templates, self.backbone
+            )
+
+            # Cache zero-shot weights: each expert
+            self._cache_zw_experts = []
+            for t in range(num_tasks):
+                self._load_state_from_delta(self._cache_expert_deltas[t])
+                self.backbone.eval()
+                self._cache_zw_experts.append(
+                    self._zeroshot_classifier(classnames, templates, self.backbone)
+                )
+
+            # Cache stacked prototypes
+            self._cache_protos_stacked = [
+                torch.stack(proto_set, dim=0).to(self.device)
+                for proto_set in self.prototype_sets
+            ]
+
+        self._cache_target_task = target_task
+
+    def _inference_task_agnostic(self, images, labels):
+        """Task-agnostic inference: prototype-guided top-K expert aggregation.
+
+        Mirrors ConDU/src/models/evaluation.py agnostic_evaluate() lines 158-241.
+
+        Uses cached zero-shot weights and decoupled deltas to avoid redundant
+        computation across batches within the same target task's test set.
+        Only per-batch image encoding and logit computation are done here.
+
+        Returns:
+            pred: predicted class indices (global labels)
+            acc: accuracy for this batch (float)
+        """
+        batch_size = images.size(0)
+        num_tasks = len(self.task_masks)
+        logits_num = self.kwargs.get('logits_num', 1)
+
+        # Infer which task's test set this batch comes from
+        target_task = self._infer_task_from_labels(labels)
+        label_offset = self.all_label_offsets[target_task]
+
+        # Build / reuse cache for this target task
+        self._ensure_agnostic_cache(target_task)
+
+        with torch.no_grad():
+            # ---- Step 1: pretrained image features + prototype ranking ----
+            self._reset_to_pretrained()
+            self.backbone.eval()
+            pretrained_image_features = self.backbone.encode_image(images)
+            pretrained_image_features = pretrained_image_features / pretrained_image_features.norm(dim=-1, keepdim=True)
+
+            session_sims = []
+            for protos in self._cache_protos_stacked:
+                similarities = F.cosine_similarity(
+                    pretrained_image_features.unsqueeze(1),  # (B, 1, dim)
+                    protos.unsqueeze(0),                     # (1, num_protos, dim)
+                    dim=2
+                )
+                session_sims.append(similarities.max(dim=1)[0])
+            session_sims = torch.stack(session_sims, dim=1)  # (B, num_tasks)
+
+            # Model order: pretrained (index 0) always first, experts sorted by similarity
+            sorted_sessions = torch.argsort(session_sims, dim=1, descending=True)
+            model_order = torch.cat([
+                torch.zeros((batch_size, 1), dtype=torch.long, device=self.device),
+                sorted_sessions + 1
+            ], dim=1)  # (B, num_tasks + 1)
+
+            # ---- Step 2: all models compute logits ----
+            logits_pretrained = 100.0 * pretrained_image_features @ self._cache_zw_pretrained
+            logits_list = [logits_pretrained]
+
+            for t in range(num_tasks):
+                self._load_state_from_delta(self._cache_expert_deltas[t])
+                self.backbone.eval()
+                img_feat = self.backbone.encode_image(images)
+                img_feat = img_feat / img_feat.norm(dim=-1, keepdim=True)
+                logits_list.append(100.0 * img_feat @ self._cache_zw_experts[t])
+
+            logits_all = torch.stack(logits_list)  # (M, B, C)
+
+            # ---- Step 3: top-K aggregation ----
+            k_logits = min(logits_num + 1, model_order.shape[1])
+            model_indices = model_order[:, :k_logits]    # (B, k)
+            batch_idx = torch.arange(batch_size, device=self.device).view(-1, 1).expand(-1, k_logits)
+            selected_logits = logits_all[model_indices, batch_idx]  # (B, k, C)
+            cum_logits = selected_logits.mean(dim=1)  # (B, C)
+
+            # Predictions in global label space
+            local_pred = torch.argmax(cum_logits, dim=1)
+            pred = local_pred + label_offset
+
+        acc = torch.sum(pred == labels).item() / batch_size
         return pred, acc
 
     def forward(self, x):

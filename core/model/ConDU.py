@@ -60,6 +60,11 @@ class ConDU(Finetune):
         self.current_label_offset = 0   # label offset for current task
         self.current_text_tokens = None # pre-tokenized text for current task classes
 
+        # ---- stored per-task metadata for inference (indexed by task_id) ----
+        self.all_classnames = []    # list of list[str], one per task
+        self.all_templates = []     # list of list[callable], one per task
+        self.all_label_offsets = [] # list of int, one per task
+
 
     # ------------------------------------------------------------------
     # Delta model core operations
@@ -410,26 +415,146 @@ class ConDU(Finetune):
         """
         Post-task processing: compute delta, decouple, unify, compute prototypes.
 
-        Steps:
-        1. Compute the current task's delta model
-        2. Decouple previously unified delta models using task triggers
-        3. Unify all delta models (previous + current) into new unified delta
-        4. Compute and store new task triggers
-        5. Compute and store class prototypes
-        """
-
-    def inference(self, data):
-        """
-        Inference: task-agnostic evaluation using prototype-guided aggregation.
+        Mirrors ConDU/src/main.py lines 53-107.
 
         Steps:
-        1. Compute pretrained image features for test samples
-        2. Match against prototypes to determine relevant tasks
-        3. Reconstruct top-K task experts and aggregate their predictions
+        1. Compute the current task's delta model (finetuned - pretrained)
+        2. Decouple old tasks' deltas from the existing unified delta using stored triggers
+        3. Unify all deltas (old + current) into a new unified delta + triggers
+        4. Compute prototypes for the current task using the pretrained model
         """
+        # Step 1: compute current task's delta (backbone is in finetuned state now)
+        current_delta = self._compute_delta()
+
+        # Step 2: reconstruct old tasks' deltas from the unified delta + triggers
+        # (corresponds to main.py lines 60-79: load triggers → decouple → DeltaModel)
+        delta_models = []
+        for old_idx in range(task_idx):
+            delta_models.append(self._decouple_delta(old_idx))
+        delta_models.append(current_delta)
+
+        # Step 3: unify all deltas into one shared delta + per-task triggers
+        # (corresponds to main.py lines 86-98)
+        unified_delta, masks, rescalers = self._unify_delta_models(
+            delta_models, self.device
+        )
+        self.unified_delta = unified_delta
+        self.task_masks = masks
+        self.task_rescalers = rescalers
+
+        # Step 4: compute prototypes using pretrained model
+        # (corresponds to main.py lines 100-107, prototype computed in finetune.py lines 162-201)
+        self._reset_to_pretrained()
+        prototypes = self._compute_prototypes(train_loader)
+        self.prototype_sets.append(prototypes)
+
+        # Step 5: store per-task metadata for inference
+        self.all_classnames.append(self.current_classnames)
+        self.all_templates.append(self.current_templates)
+        self.all_label_offsets.append(self.current_label_offset)
+
+    def _zeroshot_classifier(self, classnames, templates, model):
+        """Compute zero-shot classification weights from text encoder.
+
+        For each class, generates text embeddings from all templates, averages them,
+        and normalizes. Returns a (feat_dim, num_classes) weight matrix.
+
+        Mirrors ConDU/src/models/evaluation.py lines 33-47.
+
+        Args:
+            classnames: list of class name strings
+            templates: list of template callables
+            model: CLIP model to use for text encoding
+
+        Returns:
+            zeroshot_weights: (feat_dim, num_classes) tensor
+        """
+        zeroshot_weights = []
+        with torch.no_grad():
+            for classname in classnames:
+                texts = [t(classname) for t in templates]
+                text_tokens = tokenize(texts).to(self.device)
+                class_embeddings = model.encode_text(text_tokens)
+                class_embeddings = class_embeddings / class_embeddings.norm(dim=-1, keepdim=True)
+                class_embedding = class_embeddings.mean(dim=0)
+                class_embedding = class_embedding / class_embedding.norm()
+                zeroshot_weights.append(class_embedding)
+        return torch.stack(zeroshot_weights, dim=1)
+
+    def inference(self, data, task_id=None):
+        """
+        Inference supporting both task-aware and task-agnostic evaluation.
+
+        Task-aware (task_id is not None):
+            Reconstruct the specific task expert, compute zero-shot logits directly.
+            Mirrors ConDU/src/models/evaluation.py evaluate() lines 117-128.
+
+        Task-agnostic (task_id is None):
+            Use prototype-guided top-K expert aggregation.
+            To be implemented.
+
+        Returns:
+            pred: predicted class indices (global labels)
+            acc: accuracy for this batch (float)
+        """
+        images = data['image'].to(self.device)
+        labels = data['label'].to(self.device)
+
+        if task_id is not None:
+            return self._inference_task_aware(images, labels, task_id)
+        else:
+            raise NotImplementedError("task-agnostic inference not yet implemented")
+
+    def _inference_task_aware(self, images, labels, task_id):
+        """Task-aware inference: use the specified task's expert directly.
+
+        Mirrors ConDU/src/models/evaluation.py evaluate() → eval_single_dataset().
+        Steps:
+        1. Reconstruct the task expert (decouple delta → load into backbone)
+        2. Compute zero-shot weights using the expert's text encoder + task templates
+        3. Encode images → cosine similarity logits → predict
+
+        Returns:
+            pred: predicted class indices (global labels)
+            acc: accuracy for this batch (float)
+        """
+        # Reconstruct task expert
+        delta = self._decouple_delta(task_id)
+        self._load_state_from_delta(delta)
+
+        classnames = self.all_classnames[task_id]
+        templates = self.all_templates[task_id]
+        label_offset = self.all_label_offsets[task_id]
+
+        self.backbone.eval()
+        with torch.no_grad():
+            # Zero-shot classification weights from text encoder
+            zeroshot_weights = self._zeroshot_classifier(classnames, templates, self.backbone)
+
+            # Image features
+            image_features = self.backbone.encode_image(images)
+            image_features = image_features / image_features.norm(dim=-1, keepdim=True)
+
+            # Logits: (B, num_classes) — uses fixed scale 100.0 as in original evaluation
+            logits = 100.0 * image_features @ zeroshot_weights
+
+            # Predictions in global label space
+            local_pred = torch.argmax(logits, dim=1)
+            pred = local_pred + label_offset
+
+        acc = torch.sum(pred == labels).item() / images.size(0)
+        return pred, acc
 
     def forward(self, x):
-        ""
+        """Standard forward pass (encode image). Not used in ConDU's train/eval loop."""
+        return self.backbone.encode_image(x)
 
     def get_parameters(self, config):
-        """Return trainable parameters based on training mode."""
+        """Return trainable parameters for the optimizer.
+
+        In whole-mode training, all backbone parameters except logit_scale are trained.
+        Mirrors ConDU/src/models/finetune.py lines 64-76.
+        """
+        exclude = {"logit_scale"}
+        return [{"params": [v for k, v in self.backbone.named_parameters()
+                            if k not in exclude]}]

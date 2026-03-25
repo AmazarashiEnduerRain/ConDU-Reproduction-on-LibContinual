@@ -12,7 +12,7 @@ eval "$(conda shell.bash hook)"
 conda activate condu
 
 echo "========== 2. Installing PyTorch 2.6 (CUDA 12.6) =========="
-pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu126
+pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
 
 echo "========== 3. Installing project dependencies =========="
 # LibContinual core deps

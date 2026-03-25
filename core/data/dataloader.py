@@ -180,3 +180,19 @@ def get_multi_dataset_dataloader(config, mode, cls_map=None):
     return MultiDatasetContinualDatasets(
         mode, task_dataset_configs, data_root, trfms, batch_size, num_workers, config, cls_map
     )
+
+
+def get_all_test_loaders(test_loader):
+    """Return all test dataloaders regardless of task_idx.
+
+    Unlike get_loader(task_idx) which returns loaders[:task_idx+1],
+    this returns ALL dataloaders. Used by ConDU to evaluate on all
+    datasets (including unseen ones) after each session.
+
+    Args:
+        test_loader: ContinualDatasets or MultiDatasetContinualDatasets instance.
+
+    Returns:
+        list of DataLoaders for all tasks.
+    """
+    return test_loader.dataloaders

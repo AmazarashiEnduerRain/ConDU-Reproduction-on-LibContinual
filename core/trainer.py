@@ -24,6 +24,7 @@ from copy import deepcopy
 from core.scheduler import CosineSchedule, PatienceSchedule, CosineAnnealingWarmUp, CosineAnnealingWarmUpConDU
 
 from LibContinual.core.data import get_multi_dataset_dataloader
+from core.data.dataloader import get_all_test_loaders
 
 
 class Trainer(object):
@@ -290,6 +291,11 @@ class Trainer(object):
         if method_name == 'RAPF':
             model.model.classes_names = self.train_loader.cls_map
 
+        # ConDU: pre-register all task metadata so inference works for unseen tasks
+        _use_full_eval = hasattr(model, 'setup_all_tasks')
+        if _use_full_eval:
+            model.setup_all_tasks(self.test_loader)
+
         for task_idx in range(self.task_num):
             self.task_idx = task_idx
             if self.rank == 0:
@@ -378,14 +384,15 @@ class Trainer(object):
                         print(f"================Validation on test set================")
 
                     # Disable validation for some method
-                    if method_name in ['TRGP', 
-                                       'RanPAC', 
-                                       'MInfLoRA2', 
-                                       'MInfLoRA3', 
-                                       'PRAKA', 
-                                       'TRGP_CLIP', 
+                    if method_name in ['TRGP',
+                                       'RanPAC',
+                                       'MInfLoRA2',
+                                       'MInfLoRA3',
+                                       'PRAKA',
+                                       'TRGP_CLIP',
                                        'LoRAsub_DRS',
-                                       'CL_LoRA'
+                                       'CL_LoRA',
+                                       'ConDU',
                         ]:
                         if self.rank == 0:
                             print(f" * Disabled validation for this method")
@@ -474,7 +481,10 @@ class Trainer(object):
                 if self.rank == 0:
                     print(f"================Test {test_idx+1}/{testing_times} of Task {task_idx}!================")
 
-                test_acc = self._validate(task_idx)
+                if _use_full_eval:
+                    test_acc = self._validate_all_tasks(task_idx)
+                else:
+                    test_acc = self._validate(task_idx)
 
                 batch_last_acc, per_task_acc = test_acc['avg_acc'], test_acc['per_task_acc']
                 best_batch_last_acc = max(batch_last_acc, best_batch_last_acc)
@@ -482,19 +492,24 @@ class Trainer(object):
                 task_last_acc = np.mean(per_task_acc)
                 best_task_last_acc = max(task_last_acc, best_task_last_acc)
 
-                frgt, bwt = compute_frgt(acc_table, per_task_acc, task_idx), compute_bwt(acc_table, per_task_acc, task_idx)
-                best_frgt, best_bwt = min(frgt, best_frgt), max(bwt, best_bwt)
+                if not _use_full_eval:
+                    frgt, bwt = compute_frgt(acc_table, per_task_acc, task_idx), compute_bwt(acc_table, per_task_acc, task_idx)
+                    best_frgt, best_bwt = min(frgt, best_frgt), max(bwt, best_bwt)
 
                 if self.rank == 0:
                     print(f" * [Batch] Last Average Acc: {batch_last_acc:.2f} (Best: {best_batch_last_acc:.2f})")
                     print(f" * [Task] Last Average Acc: {task_last_acc:.2f} (Best: {best_task_last_acc:.2f})")
-                    print(f" * Forgetting: {frgt:.3f} (Best: {best_frgt:.3f})")
-                    print(f" * Backward Transfer: {bwt:.2f} (Best: {best_bwt:.2f})")
+                    if not _use_full_eval:
+                        print(f" * Forgetting: {frgt:.3f} (Best: {best_frgt:.3f})")
+                        print(f" * Backward Transfer: {bwt:.2f} (Best: {best_bwt:.2f})")
                     print(f" * Per-Task Acc: {per_task_acc}")
 
                 batch_last_acc_list[task_idx] += batch_last_acc # avg_acc_list[task_idx] += avg_acc
                 task_last_acc_list[task_idx] += task_last_acc
-                acc_table[task_idx][:task_idx + 1] += np.array(per_task_acc)
+                if _use_full_eval:
+                    acc_table[task_idx] += np.array(per_task_acc)
+                else:
+                    acc_table[task_idx][:task_idx + 1] += np.array(per_task_acc)
 
             best_batch_last_acc_list[task_idx] = best_batch_last_acc
             best_task_last_acc_list[task_idx] = best_task_last_acc
@@ -507,19 +522,23 @@ class Trainer(object):
             batch_last_acc = batch_last_acc_list[task_idx]
             task_last_acc = task_last_acc_list[task_idx]
 
-            frgt, bwt = compute_frgt(acc_table, acc_table[task_idx], task_idx), compute_bwt(acc_table, acc_table[task_idx], task_idx)
-            best_frgt, best_bwt = min(frgt, best_frgt), max(bwt, best_bwt)
-            if task_idx > 1:
-                frgt_list.append(frgt)
-                bwt_list.append(bwt)
-                
+            if not _use_full_eval:
+                frgt, bwt = compute_frgt(acc_table, acc_table[task_idx], task_idx), compute_bwt(acc_table, acc_table[task_idx], task_idx)
+                best_frgt, best_bwt = min(frgt, best_frgt), max(bwt, best_bwt)
+                if task_idx > 1:
+                    frgt_list.append(frgt)
+                    bwt_list.append(bwt)
+
             if self.rank == 0:
                 print(f"================Result of Task {task_idx} Testing!================")
                 print(f" * [Batch] Last Average Acc: {batch_last_acc:.2f} (Best: {best_batch_last_acc:.2f})")
                 print(f" * [Task] Last Average Acc: {task_last_acc:.2f} (Best: {best_task_last_acc:.2f})")
-                print(f" * Forgetting: {frgt:.3f} (Best: {best_frgt:.3f})")
-                print(f" * Backward Transfer: {bwt:.2f} (Best: {best_bwt:.2f})")
-                print(f" * Per-Task Acc: {acc_table[task_idx][:task_idx + 1]}")
+                if not _use_full_eval:
+                    print(f" * Forgetting: {frgt:.3f} (Best: {best_frgt:.3f})")
+                    print(f" * Backward Transfer: {bwt:.2f} (Best: {best_bwt:.2f})")
+                    print(f" * Per-Task Acc: {acc_table[task_idx][:task_idx + 1]}")
+                else:
+                    print(f" * Per-Task Acc (all): {acc_table[task_idx]}")
 
         batch_ovr_avg_acc = np.mean(batch_last_acc_list) #batch_ovr_avg_acc = np.mean(avg_acc_list)
         best_batch_ovr_avg_acc = np.mean(best_batch_last_acc_list) # best_batch_ovr_avg_acc = np.mean(best_avg_acc_list)
@@ -533,13 +552,32 @@ class Trainer(object):
             print(f"================Overall Result of {self.task_num} Tasks!================")
             print(f" * [Batch] Last Average Acc: {batch_last_acc:.2f} (Best: {best_batch_last_acc:.2f})")
             print(f" * [Task] Last Average Acc: {task_last_acc:.2f} (Best: {best_task_last_acc:.2f})")
-            print(f" * Forgetting: {frgt:.3f} (Best: {best_frgt:.3f})")
-            print(f" * Backward Transfer: {bwt:.2f} (Best: {best_bwt:.2f})")
+            if not _use_full_eval:
+                print(f" * Forgetting: {frgt:.3f} (Best: {best_frgt:.3f})")
+                print(f" * Backward Transfer: {bwt:.2f} (Best: {best_bwt:.2f})")
             print(f" * [Batch] Overall Avg Acc : {batch_ovr_avg_acc:.2f} (Best: {best_batch_ovr_avg_acc:.2f})")
             print(f" * [Task] Overall Avg Acc : {task_ovr_avg_acc:.2f}")
-            print(f" * Overall Frgt : {ovr_frgt:.3f}")
-            print(f" * Overall BwT : {ovr_bwt:.2f}")
+            if not _use_full_eval:
+                print(f" * Overall Frgt : {ovr_frgt:.3f}")
+                print(f" * Overall BwT : {ovr_bwt:.2f}")
             print(f" * Average Acc Table : \n{acc_table}")
+
+            # ConDU-specific metrics computed from full acc_table
+            if _use_full_eval:
+                # Average: per-dataset accuracy averaged across all sessions, then mean
+                condu_avg = np.mean(acc_table)
+                # Last: already equals task_last_acc at final session
+                condu_last = np.mean(acc_table[-1])
+                # Transfer: mean accuracy on unseen tasks (upper-triangle entries)
+                transfer_vals = [acc_table[i][j]
+                                 for i in range(self.task_num)
+                                 for j in range(i + 1, self.task_num)]
+                condu_transfer = np.mean(transfer_vals) if transfer_vals else 0.0
+
+                print(f"================ConDU Metrics================")
+                print(f" * Average: {condu_avg:.2f}")
+                print(f" * Last: {condu_last:.2f}")
+                print(f" * Transfer: {condu_transfer:.2f}")
 
             print(f"================Model Performance Analysis================")
             print(f" * Time Costs : {(time() - experiment_begin):.2f} sec")
@@ -727,6 +765,50 @@ class Trainer(object):
                             count_by_task[t] += np.sum(mask)
 
             per_task_acc = [round(c * 100 / n, 2) if n > 0 else 0 for c, n in zip(correct_by_task, count_by_task)]
+
+        avg_acc = round(correct_all * 100 / count_all, 2)
+
+        return {
+            "avg_acc": avg_acc,
+            "per_task_acc": per_task_acc
+        }
+
+    def _validate_all_tasks(self, task_idx):
+        """Evaluate on ALL tasks (seen + unseen) after training session task_idx.
+
+        Used by ConDU to match the original eval_MTIL_FT.sh workflow:
+        - Tasks 0..task_idx (seen): task-aware evaluation
+        - Tasks task_idx+1..N-1 (unseen): task-agnostic evaluation
+
+        Returns:
+            dict with 'avg_acc' (over all tasks) and 'per_task_acc' (length = task_num)
+        """
+        all_loaders = get_all_test_loaders(self.test_loader)
+        model = self.model.module if self.distribute else self.model
+        model.eval()
+
+        per_task_acc = []
+        count_all, correct_all = 0, 0
+
+        with torch.no_grad():
+            for t, dataloader in enumerate(all_loaders):
+                correct_task, count_task = 0, 0
+
+                mode_str = "task-aware" if t <= task_idx else "task-agnostic"
+                for b, batch in tqdm(enumerate(dataloader), total=len(dataloader),
+                                     desc=f"Testing Task {t} ({mode_str})",
+                                     disable=self.rank != 0):
+                    if t <= task_idx:
+                        output, acc = model.inference(batch, task_id=t)
+                    else:
+                        output, acc = model.inference(batch)
+
+                    correct_task += int(acc * batch['label'].shape[0])
+                    count_task += batch['label'].shape[0]
+
+                correct_all += correct_task
+                count_all += count_task
+                per_task_acc.append(round(correct_task * 100 / count_task, 2))
 
         avg_acc = round(correct_all * 100 / count_all, 2)
 

@@ -14,7 +14,6 @@ Adapted from https://github.com/zhangzicong518/ConDU
 
 import copy
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from core.data.dataset import DictTensorDataset
@@ -64,6 +63,8 @@ class ConDU(Finetune):
         self.all_classnames = []    # list of list[str], one per task
         self.all_templates = []     # list of list[callable], one per task
         self.all_label_offsets = [] # list of int, one per task
+        self._all_tasks_registered = False  # True after setup_all_tasks()
+        self.total_tasks = 0                # set by setup_all_tasks()
 
         # ---- inference cache (populated lazily, invalidated on new task) ----
         # Avoids redundant zero-shot weight / delta recomputation across batches.
@@ -74,17 +75,41 @@ class ConDU(Finetune):
         self._cache_protos_stacked = None        # list of (num_classes_t, dim) tensors
 
     # ------------------------------------------------------------------
+    # Full-task metadata registration (for evaluating unseen tasks)
+    # ------------------------------------------------------------------
+
+    def setup_all_tasks(self, test_loader):
+        """Pre-register metadata (classnames, templates, label_offsets) for ALL tasks.
+
+        Called once before training begins. This allows inference() to work
+        for unseen tasks (task-agnostic mode), so the trainer can evaluate
+        on all datasets after each session — matching the original ConDU
+        eval_MTIL_FT.sh workflow.
+
+        Args:
+            test_loader: MultiDatasetContinualDatasets (or ContinualDatasets) with
+                         all task dataloaders already created.
+        """
+        self._all_tasks_registered = True
+        self.total_tasks = test_loader.task_num
+        self.all_classnames = []
+        self.all_templates = []
+        self.all_label_offsets = []
+        for dl in test_loader.dataloaders:
+            dataset = dl.dataset
+            self.all_classnames.append(dataset.get_class_names())
+            self.all_label_offsets.append(dataset.label_offset)
+            self.all_templates.append(
+                self._ensure_callable_templates(getattr(dataset, 'templates', []))
+            )
+
+    # ------------------------------------------------------------------
     # Delta model core operations
-    # (Ported from ConDU/src/delta_models.py)
     # ------------------------------------------------------------------
     def _compute_delta(self):
         """Compute delta model: current backbone state - pretrained state.
 
-        Skips non-float parameters (e.g. int64/uint8 buffers like
-        position_ids) that appear in state_dict but are not learnable.
-
-        Returns:
-            delta: dict mapping parameter names to delta tensors
+        Skips non-float parameters (e.g. int64/uint8 buffers) that are not learnable.
         """
         delta = {}
         current_state = self.backbone.state_dict()
@@ -226,10 +251,7 @@ class ConDU(Finetune):
         """Compute prototypes for the current task's classes.
 
         Prototype = (mean_image_feature + mean_text_feature) / 2, normalized.
-        Computed using the pretrained model (backbone must be in pretrained state
-        when this is called).
-
-        Ported from ConDU/src/models/finetune.py lines 162-201.
+        Backbone must be in pretrained state when this is called.
 
         Args:
             train_loader: DataLoader for the current task
@@ -304,16 +326,13 @@ class ConDU(Finetune):
         return result
 
     def _build_few_shot_loader(self, train_loader):
-        """Sample at most K images per class from train_loader to build a few-shot DataLoader.
-
-        Mirrors ConDU/src/models/few_shot_finetune.py lines 37-58.
-        Labels in the returned loader are global (consistent with libcontinual convention).
+        """Sample at most K images per class to build a few-shot DataLoader.
 
         Args:
-            train_loader: original task DataLoader (yields dicts with 'image' and 'label')
+            train_loader: original task DataLoader
 
         Returns:
-            DataLoader over a TensorDataset of (image, label) pairs
+            DataLoader with K-shot subset (global labels)
         """
         few_shot_data = {}  # {global_label: [image_tensor, ...]}
         for batch in train_loader:
@@ -342,15 +361,7 @@ class ConDU(Finetune):
         )
 
     def before_task(self, task_idx, buffer, train_loader, test_loaders):
-        """
-        Prepare model for a new task.
-
-        Steps:
-        1. On first task: snapshot pretrained weights (backbone is on device now)
-        2. Capture per-task metadata (classnames, templates, label_offset)
-        3. If few-shot mode: sample K images per class, build replacement DataLoader
-        4. Reset model to pretrained weights for fresh fine-tuning
-        """
+        """Prepare model for a new task: snapshot pretrained, capture metadata, reset."""
         # Capture pretrained state once, after trainer has moved model to device
         if self.pretrained_state is None:
             self.pretrained_state = copy.deepcopy(self.backbone.state_dict())
@@ -363,9 +374,7 @@ class ConDU(Finetune):
             getattr(dataset, 'templates', [])
         )
 
-        # Pre-tokenize class texts for observe() — only needs to be done once per task.
-        # Uses the first template to generate one text per class, matching original
-        # finetune.py line 99: texts = [template(x) for x in classnames]
+        # Pre-tokenize class texts for observe() — one text per class, done once per task
         template = self.current_templates[0]
         texts = [template(c) for c in self.current_classnames]
         self.current_text_tokens = tokenize(texts).to(self.device)
@@ -380,23 +389,15 @@ class ConDU(Finetune):
         self._reset_to_pretrained()
 
     def observe(self, data):
-        """
-        Training step: CLIP-style cross-entropy loss.
+        """Training step: CLIP cross-entropy loss with optional label smoothing.
 
-        Mirrors ConDU/src/models/finetune.py lines 137-150.
-        In whole-mode training, both text and image encoders are updated.
-        Labels are converted from global (libcontinual) to local (0-based) for CE loss.
-
-        Returns:
-            pred: predicted class indices (global labels)
-            acc: accuracy for this batch (float)
-            loss: scalar loss tensor (backward is handled by the trainer)
+        Both text and image encoders are updated (whole-mode training).
         """
         images = data['image'].to(self.device)
         labels = data['label'].to(self.device)
         local_labels = labels - self.current_label_offset
 
-        # Text embeddings (re-computed each step so gradients flow through text encoder)
+        # Text embeddings (recomputed each step so gradients flow through text encoder)
         text_features = self.backbone.encode_text(self.current_text_tokens)
         text_features = text_features / text_features.norm(dim=-1, keepdim=True)
 
@@ -421,27 +422,17 @@ class ConDU(Finetune):
     def after_task(self, task_idx, buffer, train_loader, test_loaders):
         """
         Post-task processing: compute delta, decouple, unify, compute prototypes.
-
-        Mirrors ConDU/src/main.py lines 53-107.
-
-        Steps:
-        1. Compute the current task's delta model (finetuned - pretrained)
-        2. Decouple old tasks' deltas from the existing unified delta using stored triggers
-        3. Unify all deltas (old + current) into a new unified delta + triggers
-        4. Compute prototypes for the current task using the pretrained model
         """
         # Step 1: compute current task's delta (backbone is in finetuned state now)
         current_delta = self._compute_delta()
 
-        # Step 2: reconstruct old tasks' deltas from the unified delta + triggers
-        # (corresponds to main.py lines 60-79: load triggers → decouple → DeltaModel)
+        # Step 2: reconstruct old tasks' deltas from unified delta + triggers
         delta_models = []
         for old_idx in range(task_idx):
             delta_models.append(self._decouple_delta(old_idx))
         delta_models.append(current_delta)
 
         # Step 3: unify all deltas into one shared delta + per-task triggers
-        # (corresponds to main.py lines 86-98)
         unified_delta, masks, rescalers = self._unify_delta_models(
             delta_models, self.device
         )
@@ -450,31 +441,22 @@ class ConDU(Finetune):
         self.task_rescalers = rescalers
 
         # Step 4: compute prototypes using pretrained model
-        # (corresponds to main.py lines 100-107, prototype computed in finetune.py lines 162-201)
         self._reset_to_pretrained()
         prototypes = self._compute_prototypes(train_loader)
         self.prototype_sets.append(prototypes)
 
         # Step 5: store per-task metadata for inference
-        self.all_classnames.append(self.current_classnames)
-        self.all_templates.append(self.current_templates)
-        self.all_label_offsets.append(self.current_label_offset)
+        # Skip if setup_all_tasks() already pre-registered all metadata
+        if not self._all_tasks_registered:
+            self.all_classnames.append(self.current_classnames)
+            self.all_templates.append(self.current_templates)
+            self.all_label_offsets.append(self.current_label_offset)
 
         # Invalidate inference cache (unified_delta / triggers / prototypes changed)
         self._cache_target_task = None
 
     def _zeroshot_classifier(self, classnames, templates, model):
-        """Compute zero-shot classification weights from text encoder.
-
-        For each class, generates text embeddings from all templates, averages them,
-        and normalizes. Returns a (feat_dim, num_classes) weight matrix.
-
-        Mirrors ConDU/src/models/evaluation.py lines 33-47.
-
-        Args:
-            classnames: list of class name strings
-            templates: list of template callables
-            model: CLIP model to use for text encoding
+        """Compute zero-shot weights: per-class text embeddings averaged over templates.
 
         Returns:
             zeroshot_weights: (feat_dim, num_classes) tensor
@@ -492,21 +474,7 @@ class ConDU(Finetune):
         return torch.stack(zeroshot_weights, dim=1)
 
     def inference(self, data, task_id=None):
-        """
-        Inference supporting both task-aware and task-agnostic evaluation.
-
-        Task-aware (task_id is not None):
-            Reconstruct the specific task expert, compute zero-shot logits directly.
-            Mirrors ConDU/src/models/evaluation.py evaluate() lines 117-128.
-
-        Task-agnostic (task_id is None):
-            Use prototype-guided top-K expert aggregation.
-            To be implemented.
-
-        Returns:
-            pred: predicted class indices (global labels)
-            acc: accuracy for this batch (float)
-        """
+        """Inference: task-aware (specific expert) or task-agnostic (prototype-guided top-K)."""
         images = data['image'].to(self.device)
         labels = data['label'].to(self.device)
 
@@ -516,18 +484,7 @@ class ConDU(Finetune):
             return self._inference_task_agnostic(images, labels)
 
     def _inference_task_aware(self, images, labels, task_id):
-        """Task-aware inference: use the specified task's expert directly.
-
-        Mirrors ConDU/src/models/evaluation.py evaluate() → eval_single_dataset().
-        Steps:
-        1. Reconstruct the task expert (decouple delta → load into backbone)
-        2. Compute zero-shot weights using the expert's text encoder + task templates
-        3. Encode images → cosine similarity logits → predict
-
-        Returns:
-            pred: predicted class indices (global labels)
-            acc: accuracy for this batch (float)
-        """
+        """Task-aware: reconstruct task expert, compute zero-shot logits."""
         # Reconstruct task expert
         delta = self._decouple_delta(task_id)
         self._load_state_from_delta(delta)
@@ -545,7 +502,7 @@ class ConDU(Finetune):
             image_features = self.backbone.encode_image(images)
             image_features = image_features / image_features.norm(dim=-1, keepdim=True)
 
-            # Logits: (B, num_classes) — uses fixed scale 100.0 as in original evaluation
+            # Logits: (B, num_classes) — fixed scale 100.0
             logits = 100.0 * image_features @ zeroshot_weights
 
             # Predictions in global label space
@@ -568,15 +525,8 @@ class ConDU(Finetune):
         return 0
 
     def _ensure_agnostic_cache(self, target_task):
-        """Build or reuse the inference cache for the given target task.
-
-        Caches zero-shot weights (pretrained + all experts), decoupled deltas,
-        and stacked prototypes. These are all independent of the input batch and
-        only change when target_task changes or after a new task is trained
-        (signaled by _cache_target_task being reset to None in after_task).
-
-        This mirrors the original agnostic_evaluate() which pre-computes all
-        of these before entering the batch loop (lines 137-187).
+        """Build or reuse inference cache (zero-shot weights, deltas, prototypes)
+        for the given target task. Invalidated in after_task when model state changes.
         """
         if self._cache_target_task == target_task:
             return  # cache is valid
@@ -616,18 +566,7 @@ class ConDU(Finetune):
         self._cache_target_task = target_task
 
     def _inference_task_agnostic(self, images, labels):
-        """Task-agnostic inference: prototype-guided top-K expert aggregation.
-
-        Mirrors ConDU/src/models/evaluation.py agnostic_evaluate() lines 158-241.
-
-        Uses cached zero-shot weights and decoupled deltas to avoid redundant
-        computation across batches within the same target task's test set.
-        Only per-batch image encoding and logit computation are done here.
-
-        Returns:
-            pred: predicted class indices (global labels)
-            acc: accuracy for this batch (float)
-        """
+        """Task-agnostic: prototype-guided top-K expert aggregation."""
         batch_size = images.size(0)
         num_tasks = len(self.task_masks)
         logits_num = self.kwargs.get('logits_num', 1)
@@ -695,11 +634,7 @@ class ConDU(Finetune):
         return self.backbone.encode_image(x)
 
     def get_parameters(self, config):
-        """Return trainable parameters for the optimizer.
-
-        In whole-mode training, all backbone parameters except logit_scale are trained.
-        Mirrors ConDU/src/models/finetune.py lines 64-76.
-        """
+        """Return trainable parameters (all backbone params except logit_scale)."""
         exclude = {"logit_scale"}
         return [{"params": [v for k, v in self.backbone.named_parameters()
                             if k not in exclude]}]

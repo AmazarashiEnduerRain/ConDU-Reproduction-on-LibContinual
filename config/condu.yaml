@@ -14,6 +14,12 @@ batch_size: 64
 batch_size_eval: 128
 pin_memory: true
 seed: 42
+deterministic: true
+
+# Multi-dataset CL: each task = one dataset, so init/inc cls_num are not used.
+task_num: 11
+init_cls_num: 0
+inc_cls_num: 0
 
 # Set to true to shuffle the order of datasets (tasks).
 # When false, tasks follow the order listed in task_datasets below.
@@ -142,22 +148,59 @@ test_trfms:
       std: [0.26862954, 0.26130258, 0.27577711]
 
 # --- Training settings ---
-epoch: 10
-warmup_length: 100
+# epoch is set high enough so that max_iterations is always reached first.
+# The actual training length is controlled by max_iterations.
+epoch: 100
 n_gpu: 1
-val_per_epoch: 5
+val_per_epoch: 100
+testing_times: 1
+testing_per_task: false
+
+# =============================================================================
+# Benchmark-specific settings
+# =============================================================================
+# ConDU has 4 benchmarks with different configurations. To switch benchmarks,
+# update max_iterations, task_learning_rates, and classifier.kwargs.few_shot.
+#
+# Dataset order (fixed, matches task_datasets below):
+#   0:Aircraft  1:Caltech101  2:CIFAR100  3:DTD  4:EuroSAT
+#   5:Flowers   6:Food        7:MNIST     8:OxfordPet  9:StanfordCars  10:SUN397
+#
+# ---- MTIL_FT (current, standard full-data fine-tuning) ----
+max_iterations: 1000
+task_learning_rates: [5e-5, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5, 5e-5, 1e-5, 1e-5, 1e-5]
+#   classifier.kwargs.few_shot: 0
+#
+# ---- fewshot_MTIL_FT ----
+#   max_iterations: 500
+#   task_learning_rates: [5e-5, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5, 5e-5, 1e-5, 1e-5]
+#   classifier.kwargs.few_shot: 5
+#   Note: MNIST lr=1e-5, OxfordPet lr=5e-5 (swapped vs MTIL_FT)
+#
+# ---- MTIL_LoRA (1-step LoRA fine-tuning, high lr) ----
+#   max_iterations: 1
+#   task_learning_rates: [1e-3, 5e-4, 2e-3, 2e-3, 1.5e-4, 1e-5, 2e-3, 1e-3, 1.5e-4, 2e-3, 1.5e-3]
+#   classifier.kwargs.few_shot: 0
+#   backbone.kwargs.block_layer: ResidualAttentionBlock_MLP_LoRA
+#
+# ---- fewshot_MTIL_LoRA ----
+#   max_iterations: 500
+#   task_learning_rates: [3e-3, 8e-4, 1.5e-3, 2e-3, 3e-4, 1e-5, 2e-3, 2.5e-3, 3e-4, 2e-3, 2e-3]
+#   classifier.kwargs.few_shot: 5
+#   backbone.kwargs.block_layer: ResidualAttentionBlock_MLP_LoRA
+# =============================================================================
 
 optimizer:
   name: AdamW
   kwargs:
     lr: 0.001
     weight_decay: 0.0
-    betas: [0.9, 0.999] # beta1 must be 0.9(as ConDU); beta2 can be configured by yourself
+    betas: [0.9, 0.999]
 
 lr_scheduler:
   name: CosineAnnealingWarmUpConDU
   kwargs:
-    warmup_length: 200
+    warmup_length: 100
 
 # --- Backbone ---
 backbone:
@@ -166,11 +209,16 @@ backbone:
     model_name: ViT-B/16
     device: cuda
 
-# --- Classifier (placeholder, to be filled when ConDU model is implemented) ---
-# classifier:
-#   name: ConDU
-#   kwargs:
-#     ...
+# --- Classifier ---
+classifier:
+  name: ConDU
+  kwargs:
+    few_shot: 0 # Set to 5 for few-shot benchmarks
+    label_smoothing: 0.2
+    logits_num: 4
+    # Evaluation mode: "mixed" = seen→task-aware, unseen→task-agnostic (eval_MTIL_FT.sh)
+    #                  "agnostic" = all tasks use task-agnostic (eval_agnostic_MTIL_FT.sh)
+    eval_mode: mixed
 
 # =============================================================================
 # Task datasets: each entry defines one task (dataset).

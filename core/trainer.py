@@ -169,6 +169,13 @@ class Trainer(object):
                 torch.optim, "optimizer", config, params=model.get_parameters(config)
             )
 
+        # Per-dataset learning rate override(Support ConDU)
+        if 'task_learning_rates' in config:
+            task_lr = config['task_learning_rates'][self.task_idx]
+            for pg in optimizer.param_groups:
+                pg['lr'] = task_lr
+                pg['initial_lr'] = task_lr
+
         # Check if the learning rate scheduler specified in the configuration is "CosineSchedule"
         if config['lr_scheduler']['name'] == "CosineSchedule":
             scheduler = CosineSchedule(optimizer, K=config['lr_scheduler']['kwargs']['K'])
@@ -181,8 +188,12 @@ class Trainer(object):
             T_max *= init_epoch if self.task_idx == 0 else config['epoch']
             scheduler = CosineAnnealingWarmUp(optimizer, config['lr_scheduler']['kwargs']['warmup_length'], T_max)
         elif config['lr_scheduler']['name'] == "CosineAnnealingWarmUpConDU":
-            T_max = len(self.train_loader.get_loader(self.task_idx))
-            T_max *= init_epoch if self.task_idx == 0 else config['epoch']
+            max_iters = config.get('max_iterations', None)
+            if max_iters:
+                T_max = max_iters
+            else:
+                T_max = len(self.train_loader.get_loader(self.task_idx))
+                T_max *= init_epoch if self.task_idx == 0 else config['epoch']
             scheduler = CosineAnnealingWarmUpConDU(optimizer, config['lr_scheduler']['kwargs']['warmup_length'], T_max)
         else:
             scheduler = get_instance(torch.optim.lr_scheduler, "lr_scheduler", config, optimizer=optimizer)
@@ -357,10 +368,31 @@ class Trainer(object):
             best_batch_last_acc, best_task_last_acc = 0., 0.
             best_bwt, best_frgt = float('-inf'), float('inf')
 
-            for epoch_idx in range(self.init_epoch if task_idx == 0 else self.inc_epoch):
+            # Iteration-based training support (ConDU): when max_iterations is set,
+            # compute enough epochs to cover the iteration budget and break early.
+            # When max_iterations is NOT set, behavior is identical to original epoch-based loop.
+            # Note: +1 to match original ConDU's range(total_iterations + 1) convention,
+            # where iteration 0 also performs a training step.
+            _max_iterations_cfg = self.config.get('max_iterations', None)
+            if _max_iterations_cfg:
+                _max_iterations = _max_iterations_cfg + 1
+                import math
+                _batches_per_epoch = len(dataloader)
+                _num_epochs = math.ceil(_max_iterations / _batches_per_epoch)
+                _global_iter = 0
+            else:
+                _num_epochs = self.init_epoch if task_idx == 0 else self.inc_epoch
+
+            for epoch_idx in range(_num_epochs):
                 if self.rank == 0:
                     print("================Train on train set================")
-                train_meter = self._train(epoch_idx, dataloader)
+
+                if _max_iterations_cfg:
+                    remaining = _max_iterations - _global_iter
+                    train_meter = self._train(epoch_idx, dataloader, max_iter=remaining, iter_offset=_global_iter)
+                    _global_iter += min(_batches_per_epoch, remaining)
+                else:
+                    train_meter = self._train(epoch_idx, dataloader)
 
                 acc1 = torch.tensor(train_meter.avg("acc1"), device=self.device)
                 loss = torch.tensor(train_meter.avg("loss"), device=self.device)
@@ -377,7 +409,14 @@ class Trainer(object):
                 loss = loss.item()
                 
                 if self.rank == 0:
-                    print(f"Epoch [{epoch_idx}/{self.init_epoch if task_idx == 0 else self.inc_epoch}] Learning Rate {self.scheduler.get_last_lr()}\t|\tLoss: {loss:.4f} \tAverage Acc: {acc1:.2f} ")
+                    if _max_iterations_cfg:
+                        print(f"Epoch [{epoch_idx}/{_num_epochs}] Iter [{_global_iter}/{_max_iterations}] Learning Rate {self.scheduler.get_last_lr()}\t|\tLoss: {loss:.4f} \tAverage Acc: {acc1:.2f} ")
+                    else:
+                        print(f"Epoch [{epoch_idx}/{self.init_epoch if task_idx == 0 else self.inc_epoch}] Learning Rate {self.scheduler.get_last_lr()}\t|\tLoss: {loss:.4f} \tAverage Acc: {acc1:.2f} ")
+
+                # Iteration-based early stop (ConDU)
+                if _max_iterations_cfg and _global_iter >= _max_iterations:
+                    break
 
                 if (epoch_idx+1) % self.val_per_epoch == 0 or (epoch_idx+1) == self.inc_epoch:
                     if self.rank == 0:
@@ -614,15 +653,20 @@ class Trainer(object):
 
         return meter
 
-    def _train(self, epoch_idx, dataloader):
+    def _train(self, epoch_idx, dataloader, max_iter=None, iter_offset=0):
         """
         The train stage.
 
         Args:
             epoch_idx (int): Epoch index
+            max_iter (int or None): If set, stop after this many batches in this epoch.
+                Only used by iteration-based methods (e.g. ConDU). Default None preserves
+                original epoch-based behavior for all existing methods.
+            iter_offset (int): Global iteration offset for per-iteration scheduler stepping.
+                Only used when max_iter is set. Default 0 preserves original behavior.
 
         Returns:
-            dict:  {"avg_acc": float}
+            meter: AverageMeter with training stats.
         """
         model = self.model.module if self.distribute else self.model
 
@@ -630,21 +674,23 @@ class Trainer(object):
         if self.config['classifier']['name'] == 'bic':
             for layer in model.bias_layers:
                 layer.eval()
-        
+
         meter = deepcopy(self.train_meter)
         meter.reset()
 
-        total = len(dataloader)
+        total = len(dataloader) if max_iter is None else min(len(dataloader), max_iter)
         init_seed(self.config['seed'] + epoch_idx, self.config['deterministic']) # Ensure Reproducibility
         for b, batch in tqdm(enumerate(dataloader), total=total, disable=(self.rank != 0)):
-            
+            if max_iter is not None and b >= max_iter:
+                break
+
             batch['batch_id'] = b
 
             # These method's LR is updated every iterations, not epochs
             if self.config['classifier']['name'] in ['MOE_ADAPTER4CL', 'DMNSP', 'DMNSP_CIL', 'ConDU']:
-                self.scheduler.step(total * epoch_idx + b)
+                self.scheduler.step(iter_offset + b)
 
-            if self.config["classifier"]["name"] in ['TRGP', 'DMNSP', 'DMNSP_CIL', 'TRGP_CLIP', 
+            if self.config["classifier"]["name"] in ['TRGP', 'DMNSP', 'DMNSP_CIL', 'TRGP_CLIP',
                                                     'GPM', 'MoE_Test2', 'API', 'L2P']:
                 self.optimizer.zero_grad()
                 output, acc, loss = model.observe(batch)
@@ -776,9 +822,11 @@ class Trainer(object):
     def _validate_all_tasks(self, task_idx):
         """Evaluate on ALL tasks (seen + unseen) after training session task_idx.
 
-        Used by ConDU to match the original eval_MTIL_FT.sh workflow:
-        - Tasks 0..task_idx (seen): task-aware evaluation
-        - Tasks task_idx+1..N-1 (unseen): task-agnostic evaluation
+        Supports two evaluation modes via classifier.kwargs.eval_mode:
+        - "mixed" (default, eval_MTIL_FT.sh):
+            Tasks 0..task_idx → task-aware; task_idx+1..N-1 → task-agnostic
+        - "agnostic" (eval_agnostic_MTIL_FT.sh):
+            ALL tasks → task-agnostic
 
         Returns:
             dict with 'avg_acc' (over all tasks) and 'per_task_acc' (length = task_num)
@@ -787,6 +835,8 @@ class Trainer(object):
         model = self.model.module if self.distribute else self.model
         model.eval()
 
+        eval_mode = self.config.get('classifier', {}).get('kwargs', {}).get('eval_mode', 'mixed')
+
         per_task_acc = []
         count_all, correct_all = 0, 0
 
@@ -794,11 +844,12 @@ class Trainer(object):
             for t, dataloader in enumerate(all_loaders):
                 correct_task, count_task = 0, 0
 
-                mode_str = "task-aware" if t <= task_idx else "task-agnostic"
+                use_task_aware = (eval_mode == 'mixed' and t <= task_idx)
+                mode_str = "task-aware" if use_task_aware else "task-agnostic"
                 for b, batch in tqdm(enumerate(dataloader), total=len(dataloader),
                                      desc=f"Testing Task {t} ({mode_str})",
                                      disable=self.rank != 0):
-                    if t <= task_idx:
+                    if use_task_aware:
                         output, acc = model.inference(batch, task_id=t)
                     else:
                         output, acc = model.inference(batch)

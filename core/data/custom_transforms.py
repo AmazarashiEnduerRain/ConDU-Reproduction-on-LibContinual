@@ -23,7 +23,7 @@ except ImportError:
 custom_trfm_names = ['_convert_to_rgb']
 
 def _convert_to_rgb(img):
-    return img.convert('RGB')
+    return img.convert('RGB').copy()
 
 
 # --- Factory transforms (accept params, return a Compose or transform instance) ---

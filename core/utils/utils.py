@@ -23,7 +23,12 @@ class AverageMeter(object):
 
     def reset(self):
         for col in self._data.columns:
-            self._data[col].values[:] = 0
+            try:
+                self._data[col].values[:] = 0
+            except ValueError:
+                # Newer pandas returns read-only array from .values;
+                # use 0.0 to ensure float dtype for subsequent float updates
+                self._data[col] = 0.0
 
     def update(self, key, value, n=1):
         if self.writer is not None:

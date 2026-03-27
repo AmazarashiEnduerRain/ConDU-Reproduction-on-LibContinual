@@ -15,16 +15,17 @@
 #   bash scripts/run_all_benchmarks.sh --ft-only    # skip LoRA
 # =============================================================================
 
-set -e
 cd "$(dirname "$0")/.."
 
 FT_ONLY=false
 ONLY=""
+AUTO_SHUTDOWN=false
 
 while [[ $# -gt 0 ]]; do
     case $1 in
         --ft-only) FT_ONLY=true; shift ;;
         --only) ONLY="$2"; shift 2 ;;
+        --shutdown) AUTO_SHUTDOWN=true; shift ;;
         *) echo "Unknown option: $1"; exit 1 ;;
     esac
 done
@@ -62,14 +63,14 @@ for exp in "${ALL_EXPERIMENTS[@]}"; do
         continue
     fi
 
-    CONFIG="config/condu_${exp}"
+    CONFIG="condu_${exp}"
     LOG_DIR="log/condu_${exp}"
     mkdir -p "$LOG_DIR"
 
     TOTAL=$((TOTAL + 1))
     echo "================================================================"
     echo "  [$TOTAL] Experiment: $exp"
-    echo "  Config: ${CONFIG}.yaml"
+    echo "  Config: config/${CONFIG}.yaml"
     echo "  Log:    ${LOG_DIR}/train.log"
     echo "================================================================"
 
@@ -86,3 +87,14 @@ done
 echo "================================================================"
 echo "  Summary: $PASSED passed, $FAILED failed, $TOTAL total"
 echo "================================================================"
+
+# Step 4: auto shutdown (AutoDL) if --shutdown flag is set and all experiments passed
+if [ "$AUTO_SHUTDOWN" = true ]; then
+    if [ "$FAILED" -eq 0 ]; then
+        echo "All experiments passed. Shutting down in 60 seconds... (Ctrl+C to cancel)"
+        sleep 60
+        shutdown
+    else
+        echo "WARNING: $FAILED experiment(s) failed. Skipping auto-shutdown."
+    fi
+fi

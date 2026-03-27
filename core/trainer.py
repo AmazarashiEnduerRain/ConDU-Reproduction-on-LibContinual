@@ -23,7 +23,7 @@ from copy import deepcopy
 
 from core.scheduler import CosineSchedule, PatienceSchedule, CosineAnnealingWarmUp, CosineAnnealingWarmUpConDU
 
-from LibContinual.core.data import get_multi_dataset_dataloader
+from core.data import get_multi_dataset_dataloader
 from core.data.dataloader import get_all_test_loaders
 
 
@@ -603,20 +603,40 @@ class Trainer(object):
 
             # ConDU-specific metrics computed from full acc_table
             if _use_full_eval:
-                # Average: per-dataset accuracy averaged across all sessions, then mean
-                condu_avg = np.mean(acc_table)
-                # Last: already equals task_last_acc at final session
-                condu_last = np.mean(acc_table[-1])
-                # Transfer: mean accuracy on unseen tasks (upper-triangle entries)
-                transfer_vals = [acc_table[i][j]
-                                 for i in range(self.task_num)
-                                 for j in range(i + 1, self.task_num)]
-                condu_transfer = np.mean(transfer_vals) if transfer_vals else 0.0
+                T = self.task_num
+                acc_np = np.array(acc_table)  # shape (T, T)
+
+                # Per-dataset metrics
+                per_ds_avg = []       # Average_j = mean(acc_table[:, j]) over ALL sessions
+                per_ds_last = []      # Last_j    = acc_table[T-1, j]
+                per_ds_transfer = []  # Transfer_j = acc_table[j-1, j]  (j>=1)
+
+                for j in range(T):
+                    per_ds_last.append(acc_np[T - 1, j])
+                    per_ds_avg.append(np.mean(acc_np[:, j]))
+                    if j > 0:
+                        per_ds_transfer.append(acc_np[j - 1, j])
+
+                # Dataset names from cls_map (if available)
+                ds_names = []
+                if hasattr(self.train_loader, 'cls_map'):
+                    ds_names = [self.train_loader.cls_map[i] for i in range(T)]
+
+                # Overall means
+                condu_avg = np.mean(per_ds_avg)
+                condu_last = np.mean(per_ds_last)
+                condu_transfer = np.mean(per_ds_transfer) if per_ds_transfer else 0.0
 
                 print(f"================ConDU Metrics================")
-                print(f" * Average: {condu_avg:.2f}")
-                print(f" * Last: {condu_last:.2f}")
-                print(f" * Transfer: {condu_transfer:.2f}")
+                header = f"{'Dataset':<15} {'Average':>8} {'Last':>8} {'Transfer':>10}"
+                print(header)
+                print("-" * len(header))
+                for j in range(T):
+                    name = ds_names[j] if ds_names else f"Task {j}"
+                    trf_str = f"{per_ds_transfer[j - 1]:8.2f}" if j > 0 else f"{'--':>8}"
+                    print(f"{name:<15} {per_ds_avg[j]:8.2f} {per_ds_last[j]:8.2f} {trf_str:>10}")
+                print("-" * len(header))
+                print(f"{'Mean':<15} {condu_avg:8.2f} {condu_last:8.2f} {condu_transfer:10.2f}")
 
             print(f"================Model Performance Analysis================")
             print(f" * Time Costs : {(time() - experiment_begin):.2f} sec")
@@ -679,7 +699,10 @@ class Trainer(object):
         meter.reset()
 
         total = len(dataloader) if max_iter is None else min(len(dataloader), max_iter)
-        init_seed(self.config['seed'] + epoch_idx, self.config['deterministic']) # Ensure Reproducibility
+        # Original ConDU sets seed once at startup; skip per-epoch re-seeding
+        # for iteration-based training to match original behavior.
+        if max_iter is None:
+            init_seed(self.config['seed'] + epoch_idx, self.config['deterministic']) # Ensure Reproducibility
         for b, batch in tqdm(enumerate(dataloader), total=total, disable=(self.rank != 0)):
             if max_iter is not None and b >= max_iter:
                 break

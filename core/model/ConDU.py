@@ -34,8 +34,10 @@ class ConDU(Finetune):
     lightweight task triggers to reconstruct task-specific experts when needed.
     """
 
-    def __init__(self, backbone, feat_dim, num_class, **kwargs):
-        super().__init__(backbone, feat_dim, num_class, **kwargs)
+    def __init__(self, backbone, device, **kwargs):
+        feat_dim = kwargs.pop('feat_dim', 512)
+        num_class = kwargs.pop('num_class', 0)
+        super().__init__(backbone, feat_dim, num_class, device=device, **kwargs)
 
         # ---- delta model state (persists across tasks) ----
         # pretrained_state is captured in before_task(task_idx=0), not here,
@@ -366,6 +368,14 @@ class ConDU(Finetune):
 
     def before_task(self, task_idx, buffer, train_loader, test_loaders):
         """Prepare model for a new task: snapshot pretrained, capture metadata, reset."""
+        # Free inference cache from previous task's evaluation to reclaim GPU memory
+        self._cache_target_task = None
+        self._cache_zw_pretrained = None
+        self._cache_zw_experts = None
+        self._cache_expert_deltas = None
+        self._cache_protos_stacked = None
+        torch.cuda.empty_cache()
+
         # Capture pretrained state once, after trainer has moved model to device
         if self.pretrained_state is None:
             self.pretrained_state = copy.deepcopy(self.backbone.state_dict())

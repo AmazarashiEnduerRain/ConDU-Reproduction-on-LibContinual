@@ -124,28 +124,14 @@ shuffle_tasks: false
 image_size: &image_size 224
 
 train_trfms:
-  - Resize:
-      size: *image_size
-      interpolation: BICUBIC
-  - CenterCrop:
-      size: *image_size
-  - convert_to_rgb: {}
-  - ToTensor: {}
-  - Normalize:
-      mean: [0.48145466, 0.4578275, 0.40821073]
-      std: [0.26862954, 0.26130258, 0.27577711]
+  - _clip_train_transform:
+      image_size: *image_size
+      scale_min: 0.9
+      scale_max: 1.0
 
 test_trfms:
-  - Resize:
-      size: *image_size
-      interpolation: BICUBIC
-  - CenterCrop:
-      size: *image_size
-  - convert_to_rgb: {}
-  - ToTensor: {}
-  - Normalize:
-      mean: [0.48145466, 0.4578275, 0.40821073]
-      std: [0.26862954, 0.26130258, 0.27577711]
+  - _clip_eval_transform:
+      image_size: *image_size
 
 # --- Training settings ---
 # epoch is set high enough so that max_iterations is always reached first.

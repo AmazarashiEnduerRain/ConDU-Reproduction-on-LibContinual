@@ -1,13 +1,13 @@
 #!/bin/bash
 # =============================================================================
 # ConDU Reproduction on LibContinual - Environment Setup
-# Usage: bash scripts/setup_env.sh
+# Usage: bash LibContinual/scripts/setup_env.sh
 # =============================================================================
 
 set -e
 
 echo "========== 1. Creating conda environment =========="
-conda create -n condu python=3.10 -y
+conda create -n condu python=3.12 -y
 eval "$(conda shell.bash hook)"
 conda activate condu
 
@@ -16,7 +16,7 @@ pip install torch==2.11.0 torchvision torchaudio --index-url https://download.py
 
 echo "========== 3. Installing project dependencies =========="
 # LibContinual core deps
-pip install numpy pillow scikit-learn pandas tqdm timm pyyaml regex ftfy diffdist
+pip install numpy pillow scikit-learn pandas tqdm timm pyyaml regex ftfy diffdist continuum
 
 # scipy is required by torchvision's StanfordCars dataset
 pip install scipy
@@ -32,7 +32,7 @@ print(f'CUDA available: {torch.cuda.is_available()}')
 if torch.cuda.is_available():
     print(f'GPU:            {torch.cuda.get_device_name(0)}')
     print(f'CUDA version:   {torch.version.cuda}')
-    print(f'GPU memory:     {torch.cuda.get_device_properties(0).total_mem / 1024**3:.1f} GB')
+    print(f'GPU memory:     {torch.cuda.get_device_properties(0).total_memory / 1024**3:.1f} GB')
 "
 
 echo "========== 5. Pre-downloading CLIP ViT-B/16 weights =========="
@@ -73,27 +73,25 @@ print('Auto-download complete (10/11 datasets).')
 
 echo ""
 echo "========== 7. StanfordCars manual setup =========="
-echo "  The StanfordCars dataset is no longer available for auto-download."
-echo "  Please download it manually and place files as follows:"
+echo "  StanfordCars is no longer available for auto-download."
+echo "  Download parquet files from HuggingFace, then run the conversion script:"
 echo ""
-echo "  data/stanford_cars/"
-echo "  ├── devkit/"
-echo "  │   └── cars_train_annos.mat"
-echo "  ├── cars_train/"
-echo "  │   ├── 00001.jpg"
-echo "  │   ├── 00002.jpg"
-echo "  │   └── ..."
-echo "  ├── cars_test/"
-echo "  │   ├── 00001.jpg"
-echo "  │   ├── 00002.jpg"
-echo "  │   └── ..."
-echo "  └── cars_test_annos_withlabels.mat"
+echo "    1. Download train/test parquet files from:"
+echo "       https://huggingface.co/datasets/tanganke/stanford_cars/tree/main"
+echo "    2. Place parquet files in a directory, then run:"
+echo "       python datasetHandling/stanford_cars.py"
+echo "       (edit PARQUET_DIR and OUTPUT_BASE in the script first)"
 echo ""
-echo "  Download sources (pick one):"
-echo "    - Kaggle: https://www.kaggle.com/datasets/jessicali9530/stanford-cars-dataset"
-echo "    - HuggingFace: https://huggingface.co/datasets/tanganke/stanford_cars"
+echo "  Expected output structure:"
+echo "    data/stanford_cars/"
+echo "    ├── devkit/"
+echo "    │   ├── cars_train_annos.mat"
+echo "    │   └── cars_meta.mat"
+echo "    ├── cars_train/  (8144 images)"
+echo "    ├── cars_test/   (8041 images)"
+echo "    └── cars_test_annos_withlabels.mat"
 echo ""
-echo "  After placing the files, verify with:"
+echo "  Verify with:"
 echo "    python -c \"from torchvision.datasets import StanfordCars; StanfordCars('./data', split='train'); print('OK')\""
 echo ""
 echo "========== Setup complete =========="

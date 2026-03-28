@@ -9,7 +9,7 @@
 # --- Data settings ---
 dataset: multi-dataset
 data_root: ./data
-num_workers: 4
+num_workers: 12
 batch_size: 64
 batch_size_eval: 128
 pin_memory: true
@@ -164,7 +164,7 @@ task_learning_rates: [5e-5, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5, 5e-5, 1e-5, 1e-5
 #   Note: MNIST lr=1e-5, OxfordPet lr=5e-5 (swapped vs MTIL_FT)
 #
 # ---- MTIL_LoRA (1-step LoRA fine-tuning, high lr) ----
-#   max_iterations: 1
+#   max_iterations: 1000
 #   task_learning_rates: [1e-3, 5e-4, 2e-3, 2e-3, 1.5e-4, 1e-5, 2e-3, 1e-3, 1.5e-4, 2e-3, 1.5e-3]
 #   classifier.kwargs.few_shot: 0
 #   backbone.kwargs.block_layer: ResidualAttentionBlock_MLP_LoRA
@@ -194,6 +194,8 @@ backbone:
   kwargs:
     model_name: ViT-B/16
     device: cuda
+    # Original CLIP uses QuickGELU, not nn.GELU. This must match pretrained weights.
+    act_layer: QuickGELU
 
 # --- Classifier ---
 classifier:

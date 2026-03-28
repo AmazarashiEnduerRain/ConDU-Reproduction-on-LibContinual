@@ -31,7 +31,7 @@ EXPERIMENTS = {
         'eval_mode': 'mixed',
     },
     'MTIL_LoRA': {
-        'max_iterations': 1, 'task_learning_rates': LR_LORA,
+        'max_iterations': 1000, 'task_learning_rates': LR_LORA,
         'few_shot': 0, 'block_layer': 'ResidualAttentionBlock_MLP_LoRA',
         'eval_mode': 'mixed',
     },
@@ -43,7 +43,7 @@ EXPERIMENTS = {
         'eval_mode': 'agnostic',
     },
     'agnostic_MTIL_LoRA': {
-        'max_iterations': 1, 'task_learning_rates': LR_LORA,
+        'max_iterations': 1000, 'task_learning_rates': LR_LORA,
         'few_shot': 0, 'block_layer': 'ResidualAttentionBlock_MLP_LoRA',
         'eval_mode': 'agnostic',
     },

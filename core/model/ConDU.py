@@ -110,20 +110,30 @@ class ConDU(Finetune):
             )
 
     # ------------------------------------------------------------------
+    # Helpers: move state dicts between CPU and GPU
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _to_device(state_dict, device):
+        """Move all tensors in a state dict to a given device."""
+        return {k: v.to(device) for k, v in state_dict.items()}
+
+    # ------------------------------------------------------------------
     # Delta model core operations
     # ------------------------------------------------------------------
     def _compute_delta(self):
         """Compute delta model: current backbone state - pretrained state.
 
         Skips non-float parameters (e.g. int64/uint8 buffers) that are not learnable.
+        Returns delta on CPU to save GPU memory.
         """
         delta = {}
         current_state = self.backbone.state_dict()
         with torch.no_grad():
             for key in self.pretrained_state:
-                if self.pretrained_state[key].dtype in (torch.int64, torch.uint8):
+                pretrained_val = self.pretrained_state[key]
+                if pretrained_val.dtype in (torch.int64, torch.uint8):
                     continue
-                delta[key] = current_state[key] - self.pretrained_state[key]
+                delta[key] = current_state[key].cpu() - pretrained_val
         return delta
 
     def _apply_delta(self, delta):
@@ -131,6 +141,7 @@ class ConDU(Finetune):
 
         Creates a deep copy of the backbone, loads (pretrained + delta) into it,
         and returns the copy.  The original self.backbone is not modified.
+        Both pretrained_state and delta are on CPU; result model is on self.device.
 
         Args:
             delta: dict mapping parameter names to delta tensors
@@ -142,9 +153,9 @@ class ConDU(Finetune):
         with torch.no_grad():
             for key in self.pretrained_state:
                 if key in delta:
-                    new_state[key] = self.pretrained_state[key] + delta[key]
+                    new_state[key] = (self.pretrained_state[key] + delta[key]).to(self.device)
                 else:
-                    new_state[key] = self.pretrained_state[key]
+                    new_state[key] = self.pretrained_state[key].to(self.device)
         new_model = copy.deepcopy(self.backbone)
         new_model.load_state_dict(new_state, strict=False)
         return new_model
@@ -209,14 +220,16 @@ class ConDU(Finetune):
         rescalers = scales / new_scales
 
         # Reorganize masks: from {param: [task0, task1, ...]} to [task0_dict, task1_dict, ...]
+        # Store everything on CPU to save GPU memory
         masks = []
         for m in range(num_tasks):
             task_mask = {}
             for n in masks_per_param:
-                task_mask[n] = masks_per_param[n][m]
+                task_mask[n] = masks_per_param[n][m].cpu()
             masks.append(task_mask)
 
-        rescalers = [rescalers[m] for m in range(num_tasks)] # correspond to the list form
+        rescalers = [rescalers[m].cpu() for m in range(num_tasks)]
+        unified_delta = {k: v.cpu() for k, v in unified_delta.items()}
 
         return unified_delta, masks, rescalers
 
@@ -224,12 +237,13 @@ class ConDU(Finetune):
         """Reconstruct task-specific delta from unified delta + task triggers.
 
         delta_recon[n] = unified_delta[n] * mask[n] * rescaler
+        All operands are on CPU; result stays on CPU to save GPU memory.
 
         Args:
             task_idx: index of the task to reconstruct
 
         Returns:
-            delta_recon: dict mapping parameter names to reconstructed delta tensors
+            delta_recon: dict mapping parameter names to reconstructed delta tensors (CPU)
         """
         mask = self.task_masks[task_idx]
         rescaler = self.task_rescalers[task_idx] if self.use_rescaler else 1.0
@@ -239,19 +253,41 @@ class ConDU(Finetune):
         return delta_recon
 
     def _load_state_from_delta(self, delta):
-        """Load pretrained + delta weights into self.backbone (in-place)."""
-        new_state = {}
+        """Load pretrained + delta weights into self.backbone (in-place).
+
+        Both pretrained_state and delta are on CPU. Writes parameter-by-parameter
+        directly into backbone to avoid allocating a full state dict on GPU.
+        """
+        device = self.device
+        param_dict = dict(self.backbone.named_parameters())
+        buffer_dict = dict(self.backbone.named_buffers())
         with torch.no_grad():
             for key in self.pretrained_state:
                 if key in delta:
-                    new_state[key] = self.pretrained_state[key] + delta[key]
+                    val = (self.pretrained_state[key] + delta[key]).to(device)
                 else:
-                    new_state[key] = self.pretrained_state[key]
-        self.backbone.load_state_dict(new_state, strict=False)
+                    val = self.pretrained_state[key].to(device)
+                if key in param_dict:
+                    param_dict[key].data.copy_(val)
+                elif key in buffer_dict:
+                    buffer_dict[key].copy_(val)
 
     def _reset_to_pretrained(self):
-        """Reset backbone to pretrained weights (in-place)."""
-        self.backbone.load_state_dict(self.pretrained_state, strict=False)
+        """Reset backbone to pretrained weights (in-place).
+
+        pretrained_state lives on CPU. Writes parameter-by-parameter
+        directly into backbone to avoid allocating a full state dict on GPU.
+        """
+        device = self.device
+        param_dict = dict(self.backbone.named_parameters())
+        buffer_dict = dict(self.backbone.named_buffers())
+        with torch.no_grad():
+            for key in self.pretrained_state:
+                val = self.pretrained_state[key].to(device)
+                if key in param_dict:
+                    param_dict[key].data.copy_(val)
+                elif key in buffer_dict:
+                    buffer_dict[key].copy_(val)
 
     def _compute_prototypes(self, train_loader):
         """Compute prototypes for the current task's classes.
@@ -377,8 +413,9 @@ class ConDU(Finetune):
         torch.cuda.empty_cache()
 
         # Capture pretrained state once, after trainer has moved model to device
+        # Stored on CPU to save GPU memory; moved to GPU on demand in _load_state_from_delta / _reset_to_pretrained
         if self.pretrained_state is None:
-            self.pretrained_state = copy.deepcopy(self.backbone.state_dict())
+            self.pretrained_state = {k: v.detach().clone().cpu() for k, v in self.backbone.state_dict().items()}
 
         # Capture per-task metadata from the dataset wrapper
         dataset = train_loader.dataset
@@ -453,6 +490,8 @@ class ConDU(Finetune):
         self.unified_delta = unified_delta
         self.task_masks = masks
         self.task_rescalers = rescalers
+        del delta_models  # free intermediate GPU references
+        torch.cuda.empty_cache()
 
         # Step 4: compute prototypes
         if self.expert_prototype:
@@ -463,7 +502,8 @@ class ConDU(Finetune):
             # Default: use pretrained model
             self._reset_to_pretrained()
         prototypes = self._compute_prototypes(train_loader)
-        self.prototype_sets.append(prototypes)
+        # Store prototypes on CPU; moved to GPU on demand during inference
+        self.prototype_sets.append([p.cpu() for p in prototypes])
 
         # Step 5: store per-task metadata for inference
         # Skip if setup_all_tasks() already pre-registered all metadata

@@ -1,25 +1,34 @@
 #!/bin/bash
 # =============================================================================
 # ConDU Reproduction on LibContinual - Environment Setup
-# Usage: bash LibContinual/scripts/setup_env.sh
+# Usage: bash reproduce/condu/scripts/setup_env.sh
 # =============================================================================
 
-set -e
+set -euo pipefail
 
-echo "========== 1. Creating conda environment =========="
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+LIBCONTINUAL_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
+
+cd "${LIBCONTINUAL_ROOT}"
+
+echo "This script is a best-effort bootstrap for the ConDU reproduction."
+echo "If any step fails because of your CUDA, conda, or network setup, run the commands manually."
+echo ""
+
+echo "========== 1. Creating the conda environment =========="
 conda create -n condu python=3.12 -y
 eval "$(conda shell.bash hook)"
 conda activate condu
 
-echo "========== 2. Installing PyTorch 2.11 (CUDA 12.8) =========="
+echo "========== 2. Installing PyTorch (CUDA 12.8 index) =========="
 pip install torch==2.11.0 torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
 
 echo "========== 3. Installing project dependencies =========="
 # LibContinual core deps
 pip install numpy pillow scikit-learn pandas tqdm timm pyyaml regex ftfy diffdist continuum
 
-# scipy is required by torchvision's StanfordCars dataset
-pip install scipy
+# Dataset conversion helpers
+pip install scipy pyarrow
 
 # ConDU additional deps (from original repo, needed for compatibility)
 pip install peft accelerate transformers huggingface_hub tokenizers
@@ -37,8 +46,8 @@ if torch.cuda.is_available():
 
 echo "========== 5. Pre-downloading CLIP ViT-B/16 weights =========="
 python -c "
-from core.model.backbone.clip import load_clip
-model, _ = load_clip('ViT-B/16', device='cpu')
+from core.model.backbone.clip import load
+model = load('ViT-B/16', device='cpu', jit=False)
 print('CLIP ViT-B/16 loaded successfully.')
 "
 
@@ -79,8 +88,7 @@ echo ""
 echo "    1. Download train/test parquet files from:"
 echo "       https://huggingface.co/datasets/tanganke/stanford_cars/tree/main"
 echo "    2. Place parquet files in a directory, then run:"
-echo "       python datasetHandling/stanford_cars.py"
-echo "       (edit PARQUET_DIR and OUTPUT_BASE in the script first)"
+echo "       python reproduce/condu/datasetHandling/stanford_cars.py --parquet-dir /path/to/parquets --output-base ./data/stanford_cars"
 echo ""
 echo "  Expected output structure:"
 echo "    data/stanford_cars/"
@@ -95,4 +103,7 @@ echo "  Verify with:"
 echo "    python -c \"from torchvision.datasets import StanfordCars; StanfordCars('./data', split='train'); print('OK')\""
 echo ""
 echo "========== Setup complete =========="
-echo "Run experiments with: bash scripts/run_all_benchmarks.sh"
+echo "Example commands:"
+echo "  python reproduce/condu/scripts/gen_benchmark_configs.py"
+echo "  python run_trainer.py --config condu_MTIL_FT"
+echo "  bash reproduce/condu/scripts/run_all_benchmarks.sh"

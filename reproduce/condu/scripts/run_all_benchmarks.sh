@@ -10,12 +10,17 @@
 #   5. Ablation      : condu_ablation_no_rescaler_FT
 #
 # Usage:
-#   bash scripts/run_all_benchmarks.sh              # run all
-#   bash scripts/run_all_benchmarks.sh --only MTIL_FT  # run one
-#   bash scripts/run_all_benchmarks.sh --ft-only    # skip LoRA
+#   bash reproduce/condu/scripts/run_all_benchmarks.sh              # run all
+#   bash reproduce/condu/scripts/run_all_benchmarks.sh --only MTIL_FT
+#   bash reproduce/condu/scripts/run_all_benchmarks.sh --ft-only
 # =============================================================================
 
-cd "$(dirname "$0")/.."
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+LIBCONTINUAL_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
+
+cd "${LIBCONTINUAL_ROOT}"
 
 FT_ONLY=false
 ONLY=""
@@ -32,7 +37,7 @@ done
 
 # Step 1: generate all configs
 echo "Generating experiment configs..."
-python scripts/gen_benchmark_configs.py
+python reproduce/condu/scripts/gen_benchmark_configs.py
 echo ""
 
 # Step 2: define experiment list

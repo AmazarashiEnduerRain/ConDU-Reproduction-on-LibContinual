@@ -1,0 +1,34 @@
+batch_size = 64; result_8
+================Result of Task 0 Testing (mixed)!================
+ * [Batch] Last Average Acc: 71.87 (Best: 71.87)
+ * [Task] Last Average Acc: 68.91 (Best: 68.91)
+ * Per-Task Acc (all): [61.42 87.85 68.11 44.89 58.06 70.32 88.   60.24 88.17 64.11 66.86]
+================Result of Task 0 Testing (agnostic)!================
+ * [Batch] Last Average Acc: 71.70 (Best: 71.70)
+ * [Task] Last Average Acc: 68.47 (Best: 68.47)
+ * Per-Task Acc (all): [56.59 87.85 68.11 44.89 58.06 70.32 88.   60.24 88.17 64.11 66.86]
+================Result of Task 1 Testing (mixed)!================
+ * [Batch] Last Average Acc: 72.51 (Best: 72.51)
+ * [Task] Last Average Acc: 70.01 (Best: 70.01)
+ * Per-Task Acc (all): [60.76 96.72 68.27 44.36 57.83 70.73 88.12 63.63 88.2  64.28 67.25]
+================Result of Task 1 Testing (agnostic)!================
+ * [Batch] Last Average Acc: 72.19 (Best: 72.19)
+ * [Task] Last Average Acc: 69.11 (Best: 69.11)
+ * Per-Task Acc (all): [52.42 95.16 68.27 44.36 57.83 70.73 88.12 63.63 88.2  64.28 67.25]
+================Task 2 Start!================
+
+result_9; batch_size = 64 更详细的可以参照MTIL_FT_mean的日志
+================Result of Task 0 Testing (mixed)!================
+ * [Batch] Last Average Acc: 71.87 (Best: 71.87)
+ * [Task] Last Average Acc: 68.91 (Best: 68.91)
+ * Per-Task Acc (all): [61.42 87.85 68.11 44.89 58.06 70.32 88.   60.24 88.17 64.11 66.86]
+================Result of Task 0 Testing (agnostic)!================
+ * [Batch] Last Average Acc: 71.70 (Best: 71.70)
+ * [Task] Last Average Acc: 68.47 (Best: 68.47)
+ * Per-Task Acc (all): [56.59 87.85 68.11 44.89 58.06 70.32 88.   60.24 88.17 64.11 66.86]
+================Seen-Task Agnostic Diagnosis================
+ * Task 0: own-rank-1=100.00%, own-topk=100.00%, pretrained=24.30, own-expert=61.42, rank1-expert=61.42, topk-experts=61.42, agnostic=56.59, best-fixed-expert=61.42
+
+result_10; batch_size=64，对专家使用相似度加权融合的结果可以参照MTIL_FT_similarity_weighted的日志
+
+result_11；对专家使用置信度加权融合，参照MTIL_FT_confidence_weighted的日志

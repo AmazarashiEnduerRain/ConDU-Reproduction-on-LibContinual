@@ -1,0 +1,711 @@
+{'augment': True,
+ 'backbone': {'kwargs': {'act_layer': 'QuickGELU',
+                         'block_layer': 'ResidualAttentionBlock_MLP_LoRA',
+                         'device': 'cuda',
+                         'model_name': 'ViT-B/16',
+                         'original_impl': True},
+              'name': 'clip'},
+ 'batch_size': 64,
+ 'batch_size_eval': 128,
+ 'buffer': {'kwargs': {'batch_size': 128,
+                       'buffer_size': 0,
+                       'strategy': 'herding'},
+            'name': 'LinearBuffer'},
+ 'classifier': {'kwargs': {'agnostic_aggregation': 'confidence_weighted',
+                           'agnostic_dynamic_topk': True,
+                           'agnostic_keep_mass': {'Aircraft': 0.22,
+                                                  'CIFAR100': 0.5,
+                                                  'DTD': 0.45,
+                                                  'Flowers': 0.55,
+                                                  'StanfordCars': 0.6,
+                                                  'default': 0.75},
+                           'agnostic_min_keep': {'Aircraft': 1,
+                                                 'CIFAR100': 1,
+                                                 'DTD': 1,
+                                                 'Flowers': 1,
+                                                 'default': 2},
+                           'agnostic_preserve_own_expert': True,
+                           'agnostic_pretrained_score': 0.0,
+                           'agnostic_weight_temperature': 0.3,
+                           'diagnose_reconstruction': True,
+                           'diagnose_seen_agnostic': True,
+                           'eval_mode': 'both',
+                           'few_shot': 0,
+                           'label_smoothing': 0.2,
+                           'logits_num': 4},
+                'name': 'ConDU'},
+ 'data_root': './data',
+ 'dataset': 'multi-dataset',
+ 'deterministic': True,
+ 'device_ids': ['0'],
+ 'epoch': 100,
+ 'eval_with_test': True,
+ 'image_size': 224,
+ 'inc_cls_num': 0,
+ 'includes': ['headers/data.yaml',
+              'headers/device.yaml',
+              'headers/model.yaml',
+              'headers/optimizer.yaml',
+              'headers/test.yaml'],
+ 'init_cls_num': 0,
+ 'lr_scheduler': {'kwargs': {'warmup_length': 100},
+                  'name': 'CosineAnnealingWarmUpConDU'},
+ 'max_iterations': 1000,
+ 'n_gpu': 1,
+ 'num_workers': 12,
+ 'optimizer': {'kwargs': {'betas': [0.9, 0.999],
+                          'lr': 0.001,
+                          'weight_decay': 0.0},
+               'name': 'AdamW'},
+ 'pin_memory': True,
+ 'save_path': './log/condu_MTIL_LoRA',
+ 'seed': 42,
+ 'setting': 'task-agnostic',
+ 'shuffle_tasks': False,
+ 'task_datasets': [{'name': 'Aircraft',
+                    'templates': ['a photo of a {c}, a type of aircraft.',
+                                  'a photo of the {c}, a type of aircraft.']},
+                   {'classnames': ['off-center face',
+                                   'centered face',
+                                   'leopard',
+                                   'motorbike',
+                                   'accordion',
+                                   'airplane',
+                                   'anchor',
+                                   'ant',
+                                   'barrel',
+                                   'bass',
+                                   'beaver',
+                                   'binocular',
+                                   'bonsai',
+                                   'brain',
+                                   'brontosaurus',
+                                   'buddha',
+                                   'butterfly',
+                                   'camera',
+                                   'cannon',
+                                   'side of a car',
+                                   'ceiling fan',
+                                   'cellphone',
+                                   'chair',
+                                   'chandelier',
+                                   'body of a cougar cat',
+                                   'face of a cougar cat',
+                                   'crab',
+                                   'crayfish',
+                                   'crocodile',
+                                   'head of a  crocodile',
+                                   'cup',
+                                   'dalmatian',
+                                   'dollar bill',
+                                   'dolphin',
+                                   'dragonfly',
+                                   'electric guitar',
+                                   'elephant',
+                                   'emu',
+                                   'euphonium',
+                                   'ewer',
+                                   'ferry',
+                                   'flamingo',
+                                   'head of a flamingo',
+                                   'garfield',
+                                   'gerenuk',
+                                   'gramophone',
+                                   'grand piano',
+                                   'hawksbill',
+                                   'headphone',
+                                   'hedgehog',
+                                   'helicopter',
+                                   'ibis',
+                                   'inline skate',
+                                   'joshua tree',
+                                   'kangaroo',
+                                   'ketch',
+                                   'lamp',
+                                   'laptop',
+                                   'llama',
+                                   'lobster',
+                                   'lotus',
+                                   'mandolin',
+                                   'mayfly',
+                                   'menorah',
+                                   'metronome',
+                                   'minaret',
+                                   'nautilus',
+                                   'octopus',
+                                   'okapi',
+                                   'pagoda',
+                                   'panda',
+                                   'pigeon',
+                                   'pizza',
+                                   'platypus',
+                                   'pyramid',
+                                   'revolver',
+                                   'rhino',
+                                   'rooster',
+                                   'saxophone',
+                                   'schooner',
+                                   'scissors',
+                                   'scorpion',
+                                   'sea horse',
+                                   'snoopy (cartoon beagle)',
+                                   'soccer ball',
+                                   'stapler',
+                                   'starfish',
+                                   'stegosaurus',
+                                   'stop sign',
+                                   'strawberry',
+                                   'sunflower',
+                                   'tick',
+                                   'trilobite',
+                                   'umbrella',
+                                   'watch',
+                                   'water lilly',
+                                   'wheelchair',
+                                   'wild cat',
+                                   'windsor chair',
+                                   'wrench',
+                                   'yin and yang symbol'],
+                    'name': 'Caltech101',
+                    'templates': ['a photo of a {c}.',
+                                  'a painting of a {c}.',
+                                  'a plastic {c}.',
+                                  'a sculpture of a {c}.',
+                                  'a sketch of a {c}.',
+                                  'a tattoo of a {c}.',
+                                  'a toy {c}.',
+                                  'a rendition of a {c}.',
+                                  'a embroidered {c}.',
+                                  'a cartoon {c}.',
+                                  'a {c} in a video game.',
+                                  'a plushie {c}.',
+                                  'a origami {c}.',
+                                  'art of a {c}.',
+                                  'graffiti of a {c}.',
+                                  'a drawing of a {c}.',
+                                  'a doodle of a {c}.',
+                                  'a photo of the {c}.',
+                                  'a painting of the {c}.',
+                                  'the plastic {c}.',
+                                  'a sculpture of the {c}.',
+                                  'a sketch of the {c}.',
+                                  'a tattoo of the {c}.',
+                                  'the toy {c}.',
+                                  'a rendition of the {c}.',
+                                  'the embroidered {c}.',
+                                  'the cartoon {c}.',
+                                  'the {c} in a video game.',
+                                  'the plushie {c}.',
+                                  'the origami {c}.',
+                                  'art of the {c}.',
+                                  'graffiti of the {c}.',
+                                  'a drawing of the {c}.',
+                                  'a doodle of the {c}.']},
+                   {'name': 'CIFAR100',
+                    'templates': ['a photo of a {c}.',
+                                  'a blurry photo of a {c}.',
+                                  'a black and white photo of a {c}.',
+                                  'a low contrast photo of a {c}.',
+                                  'a high contrast photo of a {c}.',
+                                  'a bad photo of a {c}.',
+                                  'a good photo of a {c}.',
+                                  'a photo of a small {c}.',
+                                  'a photo of a big {c}.',
+                                  'a photo of the {c}.',
+                                  'a blurry photo of the {c}.',
+                                  'a black and white photo of the {c}.',
+                                  'a low contrast photo of the {c}.',
+                                  'a high contrast photo of the {c}.',
+                                  'a bad photo of the {c}.',
+                                  'a good photo of the {c}.',
+                                  'a photo of the small {c}.',
+                                  'a photo of the big {c}.']},
+                   {'name': 'DTD',
+                    'templates': ['a photo of a {c} texture.',
+                                  'a photo of a {c} pattern.',
+                                  'a photo of a {c} thing.',
+                                  'a photo of a {c} object.',
+                                  'a photo of the {c} texture.',
+                                  'a photo of the {c} pattern.',
+                                  'a photo of the {c} thing.',
+                                  'a photo of the {c} object.']},
+                   {'classnames': ['annual crop land',
+                                   'forest',
+                                   'brushland or shrubland',
+                                   'highway or road',
+                                   'industrial buildings or commercial '
+                                   'buildings',
+                                   'pasture land',
+                                   'permanent crop land',
+                                   'residential buildings or homes or '
+                                   'apartments',
+                                   'river',
+                                   'lake or sea'],
+                    'name': 'EuroSAT',
+                    'templates': ['a centered satellite photo of {c}.',
+                                  'a centered satellite photo of a {c}.',
+                                  'a centered satellite photo of the {c}.']},
+                   {'classnames': ['pink primrose',
+                                   'hard-leaved pocket orchid',
+                                   'canterbury bells',
+                                   'sweet pea',
+                                   'english marigold',
+                                   'tiger lily',
+                                   'moon orchid',
+                                   'bird of paradise',
+                                   'monkshood',
+                                   'globe thistle',
+                                   'snapdragon',
+                                   "colt's foot",
+                                   'king protea',
+                                   'spear thistle',
+                                   'yellow iris',
+                                   'globe-flower',
+                                   'purple coneflower',
+                                   'peruvian lily',
+                                   'balloon flower',
+                                   'giant white arum lily',
+                                   'fire lily',
+                                   'pincushion flower',
+                                   'fritillary',
+                                   'red ginger',
+                                   'grape hyacinth',
+                                   'corn poppy',
+                                   'prince of wales feathers',
+                                   'stemless gentian',
+                                   'artichoke',
+                                   'sweet william',
+                                   'carnation',
+                                   'garden phlox',
+                                   'love in the mist',
+                                   'mexican aster',
+                                   'alpine sea holly',
+                                   'ruby-lipped cattleya',
+                                   'cape flower',
+                                   'great masterwort',
+                                   'siam tulip',
+                                   'lenten rose',
+                                   'barbeton daisy',
+                                   'daffodil',
+                                   'sword lily',
+                                   'poinsettia',
+                                   'bolero deep blue',
+                                   'wallflower',
+                                   'marigold',
+                                   'buttercup',
+                                   'oxeye daisy',
+                                   'common dandelion',
+                                   'petunia',
+                                   'wild pansy',
+                                   'primula',
+                                   'sunflower',
+                                   'pelargonium',
+                                   'bishop of llandaff',
+                                   'gaura',
+                                   'geranium',
+                                   'orange dahlia',
+                                   'pink-yellow dahlia',
+                                   'cautleya spicata',
+                                   'japanese anemone',
+                                   'black-eyed susan',
+                                   'silverbush',
+                                   'californian poppy',
+                                   'osteospermum',
+                                   'spring crocus',
+                                   'bearded iris',
+                                   'windflower',
+                                   'tree poppy',
+                                   'gazania',
+                                   'azalea',
+                                   'water lily',
+                                   'rose',
+                                   'thorn apple',
+                                   'morning glory',
+                                   'passion flower',
+                                   'lotus',
+                                   'toad lily',
+                                   'anthurium',
+                                   'frangipani',
+                                   'clematis',
+                                   'hibiscus',
+                                   'columbine',
+                                   'desert-rose',
+                                   'tree mallow',
+                                   'magnolia',
+                                   'cyclamen',
+                                   'watercress',
+                                   'canna lily',
+                                   'hippeastrum',
+                                   'bee balm',
+                                   'ball moss',
+                                   'foxglove',
+                                   'bougainvillea',
+                                   'camellia',
+                                   'mallow',
+                                   'mexican petunia',
+                                   'bromelia',
+                                   'blanket flower',
+                                   'trumpet creeper',
+                                   'blackberry lily'],
+                    'name': 'Flowers',
+                    'templates': ['a photo of a {c}, a type of flower.']},
+                   {'name': 'Food',
+                    'templates': ['a photo of a {c}, a type of food.']},
+                   {'name': 'MNIST',
+                    'templates': ['a photo of the number: "{c}".']},
+                   {'name': 'OxfordPet',
+                    'templates': ['a photo of a {c}, a type of pet.']},
+                   {'name': 'StanfordCars',
+                    'templates': ['a photo of a {c}, a type of car.',
+                                  'a photo of a {c}.',
+                                  'a photo of the {c}.',
+                                  'a photo of my {c}.',
+                                  'i love my {c}!',
+                                  'a photo of my dirty {c}.',
+                                  'a photo of my clean {c}.',
+                                  'a photo of my new {c}.',
+                                  'a photo of my old {c}.']},
+                   {'name': 'SUN397',
+                    'templates': ['a photo of a {c}.', 'a photo of the {c}.']}],
+ 'task_learning_rates': [0.001,
+                         0.0005,
+                         0.002,
+                         0.002,
+                         0.00015,
+                         1e-05,
+                         0.002,
+                         0.001,
+                         0.00015,
+                         0.002,
+                         0.0015],
+ 'task_num': 11,
+ 'test_trfms': [{'_clip_eval_transform': {'image_size': 224}}],
+ 'testing_per_task': False,
+ 'testing_times': 1,
+ 'train_trfms': [{'_clip_train_transform': {'image_size': 224,
+                                            'scale_max': 1.0,
+                                            'scale_min': 0.9}}],
+ 'val_per_epoch': 100,
+ 'warmup': 3}
+================Task 0 Start!================
+Trainable Parameters for Task 0 : 9830400 / 159451137 (6.17%)
+================Task 0 Training!================
+The training samples number : 3334
+================Train on train set================
+Epoch [0/19] Iter [53/1001] Learning Rate [0.00053]	|	Loss: 3.4160 	Average Acc: 30.14 
+================Train on train set================
+Epoch [1/19] Iter [106/1001] Learning Rate [0.0009999238475781956]	|	Loss: 2.8759 	Average Acc: 43.65 
+================Train on train set================
+Epoch [2/19] Iter [159/1001] Learning Rate [0.000989787624799672]	|	Loss: 2.4977 	Average Acc: 60.14 
+================Train on train set================
+Epoch [3/19] Iter [212/1001] Learning Rate [0.0009629352924049974]	|	Loss: 2.1949 	Average Acc: 74.80 
+================Train on train set================
+Epoch [4/19] Iter [265/1001] Learning Rate [0.0009202833017478422]	|	Loss: 1.9714 	Average Acc: 84.82 
+================Train on train set================
+Epoch [5/19] Iter [318/1001] Learning Rate [0.000863287335485488]	|	Loss: 1.7887 	Average Acc: 92.76 
+================Train on train set================
+Epoch [6/19] Iter [371/1001] Learning Rate [0.0007938926261462366]	|	Loss: 1.6753 	Average Acc: 97.70 
+================Train on train set================
+Epoch [7/19] Iter [424/1001] Learning Rate [0.000714467566701573]	|	Loss: 1.5840 	Average Acc: 99.88 
+================Train on train set================
+Epoch [8/19] Iter [477/1001] Learning Rate [0.0006277228789678953]	|	Loss: 1.5400 	Average Acc: 99.88 
+================Train on train set================
+Epoch [9/19] Iter [530/1001] Learning Rate [0.0005366190985638159]	|	Loss: 1.5115 	Average Acc: 99.91 
+================Train on train set================
+Epoch [10/19] Iter [583/1001] Learning Rate [0.0004442655338968372]	|	Loss: 1.4958 	Average Acc: 99.91 
+================Train on train set================
+Epoch [11/19] Iter [636/1001] Learning Rate [0.0003538141476386316]	|	Loss: 1.4805 	Average Acc: 99.97 
+================Train on train set================
+Epoch [12/19] Iter [689/1001] Learning Rate [0.0002683519824400691]	|	Loss: 1.4730 	Average Acc: 99.94 
+================Train on train set================
+Epoch [13/19] Iter [742/1001] Learning Rate [0.00019079580232122284]	|	Loss: 1.4672 	Average Acc: 99.97 
+================Train on train set================
+Epoch [14/19] Iter [795/1001] Learning Rate [0.00012379254555213776]	|	Loss: 1.4620 	Average Acc: 100.00 
+================Train on train set================
+Epoch [15/19] Iter [848/1001] Learning Rate [6.962898649802824e-05]	|	Loss: 1.4593 	Average Acc: 99.97 
+================Train on train set================
+Epoch [16/19] Iter [901/1001] Learning Rate [3.0153689607045842e-05]	|	Loss: 1.4604 	Average Acc: 100.00 
+================Train on train set================
+Epoch [17/19] Iter [954/1001] Learning Rate [6.713919196515317e-06]	|	Loss: 1.4604 	Average Acc: 99.97 
+================Train on train set================
+Epoch [18/19] Iter [1001/1001] Learning Rate [0.0]	|	Loss: 1.4576 	Average Acc: 99.93 
+================Reconstruction Diagnosis================
+ * Task 0: raw-avg=59.98, reconstructed-avg=59.98, avg-drop=0.00
+   params: rel-l2=0.000000, max-abs=0.000000
+   task 0: raw=59.98, reconstructed=59.98, drop=0.00
+================Test 1/1 of Task 0!================
+ * [mixed] [Batch] Last Average Acc: 70.55 (Best: 70.55)
+ * [mixed] [Task] Last Average Acc: 65.49 (Best: 65.49)
+ * [mixed] Per-Task Acc: [24.24, 87.27, 68.36, 45.85, 55.7, 69.88, 88.59, 62.0, 88.96, 63.75, 65.74]
+ * [agnostic] [Batch] Last Average Acc: 71.74 (Best: 71.74)
+ * [agnostic] [Task] Last Average Acc: 68.64 (Best: 68.64)
+ * [agnostic] Per-Task Acc: [58.9, 87.27, 68.36, 45.85, 55.7, 69.88, 88.59, 62.0, 88.96, 63.75, 65.74]
+================Result of Task 0 Testing (mixed)!================
+ * [Batch] Last Average Acc: 70.55 (Best: 70.55)
+ * [Task] Last Average Acc: 65.49 (Best: 65.49)
+ * Per-Task Acc (all): [24.24 87.27 68.36 45.85 55.7  69.88 88.59 62.   88.96 63.75 65.74]
+================Result of Task 0 Testing (agnostic)!================
+ * [Batch] Last Average Acc: 71.74 (Best: 71.74)
+ * [Task] Last Average Acc: 68.64 (Best: 68.64)
+ * Per-Task Acc (all): [58.9  87.27 68.36 45.85 55.7  69.88 88.59 62.   88.96 63.75 65.74]
+================Seen-Task Agnostic Diagnosis================
+ * Task 0: own-rank-1=100.00%, own-topk=100.00%, agg=confidence_weighted, pretrained=24.24, own-expert=59.98, rank1-expert=59.98, topk-experts=59.98, agnostic=58.90, best-fixed-expert=59.98
+   agg-config: temperature=0.300, dynamic-topk=true, keep-mass=0.220, keep-src=Aircraft, min-keep=1, min-src=Aircraft, preserve-own=true
+   rank1-dist=[T0:100.00%], topk-dist=[T0:100.00%]
+   expert-accs=[T0:59.98], drops(own->topk=0.00, topk->agnostic=1.08, own->agnostic=1.08)
+   weights: full(pre=9.32%, own=90.68%, off=0.00%, H=0.02, kept=1.10, keep-pre=10.08%, keep-own=100.00%, keep-off=0.00%), fail|own-correct(pre=90.90%, own=9.10%, off=0.00%, H=0.27, kept=2.00, keep-pre=100.00%, keep-own=100.00%, keep-off=0.00%, n=68)
+   weights-experts: experts-only(own=100.00%, off=0.00%, H=0.00, kept=1.00, keep-own=100.00%, keep-off=0.00%), topk-fail|own-correct(own=0.00%, off=100.00%, H=0.00, kept=n/a, keep-own=0.00%, keep-off=0.00%, n=0)
+   when-own-correct: pretrained-wrong=69.53%, rank1-wrong=0.00%, topk-wrong=0.00%, agnostic-wrong=3.40%, agnostic-fixes-own-wrong=0.96%
+   confidence: pretrained(max=32.28, correct=31.00, margin=0.59, entropy=2.49, wrong-max=32.22), own(max=27.83, correct=27.28, margin=1.37, entropy=3.49, wrong-max=27.40)
+   own-split: imgExp+txtPre=37.98, imgPre+txtExp=22.62
+   top-offtask=[]
+   weight-offtask=[]
+================Task 1 Start!================
+Trainable Parameters for Task 1 : 9830400 / 159451137 (6.17%)
+================Task 1 Training!================
+The training samples number : 6941
+================Train on train set================
+Epoch [0/10] Iter [109/1001] Learning Rate [0.0004999025287600885]	|	Loss: 1.8452 	Average Acc: 93.63 
+================Train on train set================
+Epoch [1/10] Iter [218/1001] Learning Rate [0.00047943865642099525]	|	Loss: 1.5376 	Average Acc: 97.38 
+================Train on train set================
+Epoch [2/10] Iter [327/1001] Learning Rate [0.0004261585524908987]	|	Loss: 1.4803 	Average Acc: 98.92 
+================Train on train set================
+Epoch [3/10] Iter [436/1001] Learning Rate [0.0003476827821223185]	|	Loss: 1.4563 	Average Acc: 99.41 
+================Train on train set================
+Epoch [4/10] Iter [545/1001] Learning Rate [0.00025523560497083924]	|	Loss: 1.4425 	Average Acc: 99.68 
+================Train on train set================
+Epoch [5/10] Iter [654/1001] Learning Rate [0.00016203958789882462]	|	Loss: 1.4342 	Average Acc: 99.87 
+================Train on train set================
+Epoch [6/10] Iter [763/1001] Learning Rate [8.142440310406915e-05]	|	Loss: 1.4292 	Average Acc: 99.94 
+================Train on train set================
+Epoch [7/10] Iter [872/1001] Learning Rate [2.492030714945162e-05]	|	Loss: 1.4265 	Average Acc: 99.96 
+================Train on train set================
+Epoch [8/10] Iter [981/1001] Learning Rate [6.089874350439229e-07]	|	Loss: 1.4257 	Average Acc: 99.96 
+================Train on train set================
+Epoch [9/10] Iter [1001/1001] Learning Rate [0.0]	|	Loss: 1.4263 	Average Acc: 99.92 
+================Reconstruction Diagnosis================
+ * Task 1: raw-avg=48.70, reconstructed-avg=55.95, avg-drop=-7.25
+   params: rel-l2=0.051592, max-abs=0.106371
+   task 0: raw=1.08, reconstructed=15.18, drop=-14.10
+   task 1: raw=96.31, reconstructed=96.72, drop=-0.40
+================Test 1/1 of Task 1!================
+ * [mixed] [Batch] Last Average Acc: 72.04 (Best: 72.04)
+ * [mixed] [Task] Last Average Acc: 69.44 (Best: 69.44)
+ * [mixed] Per-Task Acc: [56.92, 96.72, 68.17, 46.28, 55.85, 69.98, 88.52, 62.64, 88.31, 63.95, 66.45]
+ * [agnostic] [Batch] Last Average Acc: 71.97 (Best: 71.97)
+ * [agnostic] [Task] Last Average Acc: 69.21 (Best: 69.21)
+ * [agnostic] Per-Task Acc: [55.27, 95.91, 68.17, 46.28, 55.85, 69.98, 88.52, 62.64, 88.31, 63.95, 66.45]
+================Result of Task 1 Testing (mixed)!================
+ * [Batch] Last Average Acc: 72.04 (Best: 72.04)
+ * [Task] Last Average Acc: 69.44 (Best: 69.44)
+ * Per-Task Acc (all): [56.92 96.72 68.17 46.28 55.85 69.98 88.52 62.64 88.31 63.95 66.45]
+================Result of Task 1 Testing (agnostic)!================
+ * [Batch] Last Average Acc: 71.97 (Best: 71.97)
+ * [Task] Last Average Acc: 69.21 (Best: 69.21)
+ * Per-Task Acc (all): [55.27 95.91 68.17 46.28 55.85 69.98 88.52 62.64 88.31 63.95 66.45]
+================Seen-Task Agnostic Diagnosis================
+ * Task 0: own-rank-1=99.91%, own-topk=100.00%, agg=confidence_weighted, pretrained=24.24, own-expert=56.92, rank1-expert=56.92, topk-experts=56.53, agnostic=55.27, best-fixed-expert=56.92
+   agg-config: temperature=0.300, dynamic-topk=true, keep-mass=0.220, keep-src=Aircraft, min-keep=1, min-src=Aircraft, preserve-own=true
+   rank1-dist=[T0:99.91%, T1:0.09%], topk-dist=[T0:50.00%, T1:50.00%]
+   expert-accs=[T0:56.92, T1:15.18], drops(own->topk=0.39, topk->agnostic=1.26, own->agnostic=1.65)
+   weights: full(pre=12.33%, own=86.92%, off=0.75%, H=0.04, kept=1.14, keep-pre=13.56%, keep-own=100.00%, keep-off=0.90%), fail|own-correct(pre=76.54%, own=11.88%, off=11.58%, H=0.33, kept=2.00, keep-pre=86.36%, keep-own=100.00%, keep-off=13.64%, n=88)
+   weights-experts: experts-only(own=99.06%, off=0.94%, H=0.00, kept=1.01, keep-own=100.00%, keep-off=1.08%), topk-fail|own-correct(own=11.60%, off=88.40%, H=0.34, kept=2.00, keep-own=100.00%, keep-off=100.00%, n=13)
+   when-own-correct: pretrained-wrong=68.21%, rank1-wrong=0.00%, topk-wrong=0.69%, agnostic-wrong=4.64%, agnostic-fixes-own-wrong=0.99%
+   confidence: pretrained(max=32.28, correct=31.00, margin=0.59, entropy=2.49, wrong-max=32.22), own(max=27.48, correct=26.96, margin=1.17, entropy=3.80, wrong-max=27.12)
+   own-split: imgExp+txtPre=36.30, imgPre+txtExp=23.07
+   top-offtask=[T1(topk=50.00%, acc=15.18, imgExp+txtPre=14.55, imgPre+txtExp=25.23, max=29.25, correct=28.62, margin=0.16, entropy=4.24, wrong-max=29.23)]
+   weight-offtask=[T1(w=0.75%, fail-w=11.58%, k=0.90%, k-fail=13.64%, ew=0.94%, ew-fail=88.40%, ek=1.08%, ek-fail=100.00%, acc=15.18, max=29.25, correct=28.62, margin=0.16, entropy=4.24, wrong-max=29.23)]
+ * Task 1: own-rank-1=94.93%, own-topk=100.00%, agg=confidence_weighted, pretrained=88.25, own-expert=96.72, rank1-expert=95.62, topk-experts=96.37, agnostic=95.91, best-fixed-expert=96.72
+   agg-config: temperature=0.300, dynamic-topk=true, keep-mass=0.750, keep-src=default, min-keep=2, min-src=default, preserve-own=true
+   rank1-dist=[T1:94.93%, T0:5.07%], topk-dist=[T0:50.00%, T1:50.00%]
+   expert-accs=[T1:96.72, T0:88.36], drops(own->topk=0.35, topk->agnostic=0.46, own->agnostic=0.81)
+   weights: full(pre=56.78%, own=41.06%, off=2.16%, H=0.21, kept=2.00, keep-pre=89.63%, keep-own=98.33%, keep-off=12.44%), fail|own-correct(pre=63.12%, own=11.70%, off=25.18%, H=0.42, kept=2.20, keep-pre=80.00%, keep-own=100.00%, keep-off=40.00%, n=25)
+   weights-experts: experts-only(own=87.03%, off=12.97%, H=0.18, kept=2.00, keep-own=100.00%, keep-off=100.00%), topk-fail|own-correct(own=16.34%, off=83.66%, H=0.40, kept=2.00, keep-own=100.00%, keep-off=100.00%, n=14)
+   when-own-correct: pretrained-wrong=10.36%, rank1-wrong=1.13%, topk-wrong=0.83%, agnostic-wrong=1.49%, agnostic-fixes-own-wrong=0.63%
+   confidence: pretrained(max=29.89, correct=29.79, margin=4.40, entropy=0.55, wrong-max=27.66), own(max=28.06, correct=28.03, margin=3.76, entropy=1.89, wrong-max=27.11)
+   own-split: imgExp+txtPre=96.54, imgPre+txtExp=90.67
+   top-offtask=[T0(topk=50.00%, acc=88.36, imgExp+txtPre=90.38, imgPre+txtExp=84.39, max=26.29, correct=26.23, margin=2.35, entropy=2.25, wrong-max=25.00)]
+   weight-offtask=[T0(w=2.16%, fail-w=25.18%, k=12.44%, k-fail=40.00%, ew=12.97%, ew-fail=83.66%, ek=100.00%, ek-fail=100.00%, acc=88.36, max=26.29, correct=26.23, margin=2.35, entropy=2.25, wrong-max=25.00)]
+================Task 2 Start!================
+Trainable Parameters for Task 2 : 9830400 / 159451137 (6.17%)
+================Task 2 Training!================
+The training samples number : 50000
+================Train on train set================
+Epoch [0/2] Iter [782/1001] Learning Rate [0.0002782397719016378]	|	Loss: 1.9760 	Average Acc: 79.51 
+================Train on train set================
+Epoch [1/2] Iter [1001/1001] Learning Rate [0.0]	|	Loss: 1.6247 	Average Acc: 92.37 
+================Reconstruction Diagnosis================
+ * Task 2: raw-avg=51.59, reconstructed-avg=51.15, avg-drop=0.45
+   params: rel-l2=0.065553, max-abs=0.158697
+   task 0: raw=13.89, reconstructed=13.38, drop=0.51
+   task 2: raw=89.29, reconstructed=88.91, drop=0.38
+================Test 1/1 of Task 2!================
+ * [mixed] [Batch] Last Average Acc: 74.17 (Best: 74.17)
+ * [mixed] [Task] Last Average Acc: 70.68 (Best: 70.68)
+ * [mixed] Per-Task Acc: [53.23, 94.3, 88.91, 46.01, 53.43, 70.32, 88.51, 61.31, 89.02, 64.33, 68.06]
+ * [agnostic] [Batch] Last Average Acc: 73.77 (Best: 73.77)
+ * [agnostic] [Task] Last Average Acc: 69.90 (Best: 69.90)
+ * [agnostic] Per-Task Acc: [48.96, 92.11, 86.87, 46.01, 53.43, 70.32, 88.51, 61.31, 89.02, 64.33, 68.06]
+================Result of Task 2 Testing (mixed)!================
+ * [Batch] Last Average Acc: 74.17 (Best: 74.17)
+ * [Task] Last Average Acc: 70.68 (Best: 70.68)
+ * Per-Task Acc (all): [53.23 94.3  88.91 46.01 53.43 70.32 88.51 61.31 89.02 64.33 68.06]
+================Result of Task 2 Testing (agnostic)!================
+ * [Batch] Last Average Acc: 73.77 (Best: 73.77)
+ * [Task] Last Average Acc: 69.90 (Best: 69.90)
+ * Per-Task Acc (all): [48.96 92.11 86.87 46.01 53.43 70.32 88.51 61.31 89.02 64.33 68.06]
+================Seen-Task Agnostic Diagnosis================
+ * Task 0: own-rank-1=99.91%, own-topk=100.00%, agg=confidence_weighted, pretrained=24.24, own-expert=53.23, rank1-expert=53.26, topk-experts=52.42, agnostic=48.96, best-fixed-expert=53.23
+   agg-config: temperature=0.300, dynamic-topk=true, keep-mass=0.220, keep-src=Aircraft, min-keep=1, min-src=Aircraft, preserve-own=true
+   rank1-dist=[T0:99.91%, T2:0.06%, T1:0.03%], topk-dist=[T0:33.33%, T1:33.33%, T2:33.33%]
+   expert-accs=[T0:53.23, T1:18.33, T2:13.38], drops(own->topk=0.81, topk->agnostic=3.45, own->agnostic=4.26)
+   weights: full(pre=22.67%, own=75.34%, off=1.99%, H=0.10, kept=1.29, keep-pre=26.37%, keep-own=100.00%, keep-off=2.73%), fail|own-correct(pre=73.48%, own=16.42%, off=10.09%, H=0.40, kept=2.00, keep-pre=86.79%, keep-own=100.00%, keep-off=13.21%, n=212)
+   weights-experts: experts-only(own=97.48%, off=2.52%, H=0.01, kept=1.03, keep-own=100.00%, keep-off=3.12%), topk-fail|own-correct(own=19.22%, off=80.78%, H=0.48, kept=2.00, keep-own=100.00%, keep-off=100.00%, n=33)
+   when-own-correct: pretrained-wrong=65.56%, rank1-wrong=0.00%, topk-wrong=1.86%, agnostic-wrong=11.95%, agnostic-fixes-own-wrong=2.10%
+   confidence: pretrained(max=32.28, correct=31.00, margin=0.59, entropy=2.49, wrong-max=32.22), own(max=26.41, correct=26.09, margin=0.60, entropy=4.33, wrong-max=26.28)
+   own-split: imgExp+txtPre=38.64, imgPre+txtExp=24.03
+   top-offtask=[T1(topk=33.33%, acc=18.33, imgExp+txtPre=18.30, imgPre+txtExp=23.79, max=28.13, correct=27.61, margin=0.17, entropy=4.27, wrong-max=28.12); T2(topk=33.33%, acc=13.38, imgExp+txtPre=18.69, imgPre+txtExp=17.22, max=24.92, correct=24.34, margin=0.11, entropy=4.41, wrong-max=25.02)]
+   weight-offtask=[T1(w=1.44%, fail-w=9.11%, k=0.81%, k-fail=1.42%, ew=2.11%, ew-fail=76.21%, ek=2.58%, ek-fail=93.94%, acc=18.33, max=28.13, correct=27.61, margin=0.17, entropy=4.27, wrong-max=28.12); T2(w=0.55%, fail-w=0.99%, k=0.81%, k-fail=1.42%, ew=0.41%, ew-fail=4.57%, ek=0.54%, ek-fail=6.06%, acc=13.38, max=24.92, correct=24.34, margin=0.11, entropy=4.41, wrong-max=25.02)]
+ * Task 2: own-rank-1=100.00%, own-topk=100.00%, agg=confidence_weighted, pretrained=68.21, own-expert=88.91, rank1-expert=88.91, topk-experts=88.16, agnostic=86.87, best-fixed-expert=88.91
+   agg-config: temperature=0.300, dynamic-topk=true, keep-mass=0.500, keep-src=CIFAR100, min-keep=1, min-src=CIFAR100, preserve-own=true
+   rank1-dist=[T2:100.00%, T0:0.00%, T1:0.00%], topk-dist=[T0:33.33%, T1:33.33%, T2:33.33%]
+   expert-accs=[T2:88.91, T0:78.44, T1:72.13], drops(own->topk=0.75, topk->agnostic=1.29, own->agnostic=2.04)
+   weights: full(pre=28.47%, own=66.44%, off=5.09%, H=0.12, kept=1.40, keep-pre=32.64%, keep-own=99.94%, keep-off=7.22%), fail|own-correct(pre=60.69%, own=17.02%, off=22.29%, H=0.38, kept=2.02, keep-pre=73.20%, keep-own=99.50%, keep-off=29.28%, n=403)
+   weights-experts: experts-only(own=87.78%, off=12.22%, H=0.08, kept=1.17, keep-own=100.00%, keep-off=16.60%), topk-fail|own-correct(own=20.13%, off=79.87%, H=0.43, kept=2.00, keep-own=100.00%, keep-off=100.00%, n=229)
+   when-own-correct: pretrained-wrong=26.29%, rank1-wrong=0.00%, topk-wrong=2.58%, agnostic-wrong=4.53%, agnostic-fixes-own-wrong=1.99%
+   confidence: pretrained(max=26.46, correct=25.94, margin=2.07, entropy=1.77, wrong-max=25.49), own(max=25.45, correct=25.30, margin=2.72, entropy=2.66, wrong-max=24.87)
+   own-split: imgExp+txtPre=88.12, imgPre+txtExp=72.86
+   top-offtask=[T0(topk=33.33%, acc=78.44, imgExp+txtPre=76.74, imgPre+txtExp=71.00, max=25.56, correct=25.37, margin=1.48, entropy=3.52, wrong-max=25.23); T1(topk=33.33%, acc=72.13, imgExp+txtPre=71.20, imgPre+txtExp=69.40, max=26.44, correct=26.20, margin=1.25, entropy=3.74, wrong-max=26.03)]
+   weight-offtask=[T1(w=2.00%, fail-w=13.13%, k=2.81%, k-fail=16.87%, ew=5.70%, ew-fail=50.53%, ek=7.73%, ek-fail=62.01%, acc=72.13, max=26.44, correct=26.20, margin=1.25, entropy=3.74, wrong-max=26.03); T0(w=3.10%, fail-w=9.17%, k=2.81%, k-fail=16.87%, ew=6.52%, ew-fail=29.34%, ek=8.87%, ek-fail=37.99%, acc=78.44, max=25.56, correct=25.37, margin=1.48, entropy=3.52, wrong-max=25.23)]
+================Task 3 Start!================
+Trainable Parameters for Task 3 : 9830400 / 159451137 (6.17%)
+================Task 3 Training!================
+The training samples number : 1880
+================Train on train set================
+Epoch [0/34] Iter [30/1001] Learning Rate [0.0006]	|	Loss: 2.4966 	Average Acc: 54.93 
+================Train on train set================
+Epoch [1/34] Iter [60/1001] Learning Rate [0.0012]	|	Loss: 1.9381 	Average Acc: 75.95 
+================Train on train set================
+Epoch [2/34] Iter [90/1001] Learning Rate [0.0018]	|	Loss: 1.6943 	Average Acc: 86.91 
+================Train on train set================
+Epoch [3/34] Iter [120/1001] Learning Rate [0.00199780146829205]	|	Loss: 1.5989 	Average Acc: 89.77 
+================Train on train set================
+Epoch [4/34] Iter [150/1001] Learning Rate [0.00198540789848349]	|	Loss: 1.6392 	Average Acc: 88.40 
+================Train on train set================
+Epoch [5/34] Iter [180/1001] Learning Rate [0.0019622179935292854]	|	Loss: 1.6174 	Average Acc: 87.43 
+================Train on train set================
+Epoch [6/34] Iter [210/1001] Learning Rate [0.0019284858268809135]	|	Loss: 1.4976 	Average Acc: 92.90 
+================Train on train set================
+Epoch [7/34] Iter [240/1001] Learning Rate [0.0018845809752150839]	|	Loss: 1.3848 	Average Acc: 97.26 
+================Train on train set================
+Epoch [8/34] Iter [270/1001] Learning Rate [0.0018309844692743283]	|	Loss: 1.3385 	Average Acc: 98.58 
+================Train on train set================
+Epoch [9/34] Iter [300/1001] Learning Rate [0.0017682835235935234]	|	Loss: 1.3292 	Average Acc: 98.54 
+================Train on train set================
+Epoch [10/34] Iter [330/1001] Learning Rate [0.0016971651028545648]	|	Loss: 1.2888 	Average Acc: 99.64 
+================Train on train set================
+Epoch [11/34] Iter [360/1001] Learning Rate [0.0016184083953575544]	|	Loss: 1.2826 	Average Acc: 99.58 
+================Train on train set================
+Epoch [12/34] Iter [390/1001] Learning Rate [0.00153287627607073]	|	Loss: 1.2673 	Average Acc: 99.84 
+================Train on train set================
+Epoch [13/34] Iter [420/1001] Learning Rate [0.0014415058527917452]	|	Loss: 1.2593 	Average Acc: 99.90 
+================Train on train set================
+Epoch [14/34] Iter [450/1001] Learning Rate [0.0013452981989985346]	|	Loss: 1.2542 	Average Acc: 100.00 
+================Train on train set================
+Epoch [15/34] Iter [480/1001] Learning Rate [0.0012453073858788026]	|	Loss: 1.2520 	Average Acc: 100.00 
+================Train on train set================
+Epoch [16/34] Iter [510/1001] Learning Rate [0.0011426289337055117]	|	Loss: 1.2507 	Average Acc: 100.00 
+================Train on train set================
+Epoch [17/34] Iter [540/1001] Learning Rate [0.00103838780908752]	|	Loss: 1.2499 	Average Acc: 100.00 
+================Train on train set================
+Epoch [18/34] Iter [570/1001] Learning Rate [0.0009337260996000001]	|	Loss: 1.2493 	Average Acc: 100.00 
+================Train on train set================
+Epoch [19/34] Iter [600/1001] Learning Rate [0.0008297905008339675]	|	Loss: 1.2488 	Average Acc: 100.00 
+================Train on train set================
+Epoch [20/34] Iter [630/1001] Learning Rate [0.0007277197529594258]	|	Loss: 1.2534 	Average Acc: 99.84 
+================Train on train set================
+Epoch [21/34] Iter [660/1001] Learning Rate [0.0006286321644497653]	|	Loss: 1.2499 	Average Acc: 100.00 
+================Train on train set================
+Epoch [22/34] Iter [690/1001] Learning Rate [0.0005336133596601089]	|	Loss: 1.2487 	Average Acc: 100.00 
+================Train on train set================
+Epoch [23/34] Iter [720/1001] Learning Rate [0.00044370438449969516]	|	Loss: 1.2481 	Average Acc: 100.00 
+================Train on train set================
+Epoch [24/34] Iter [750/1001] Learning Rate [0.0003598903005150447]	|	Loss: 1.2479 	Average Acc: 100.00 
+================Train on train set================
+Epoch [25/34] Iter [780/1001] Learning Rate [0.00028308939234951723]	|	Loss: 1.2477 	Average Acc: 100.00 
+================Train on train set================
+Epoch [26/34] Iter [810/1001] Learning Rate [0.00021414310682459802]	|	Loss: 1.2476 	Average Acc: 100.00 
+================Train on train set================
+Epoch [27/34] Iter [840/1001] Learning Rate [0.0001538068338724361]	|	Loss: 1.2475 	Average Acc: 100.00 
+================Train on train set================
+Epoch [28/34] Iter [870/1001] Learning Rate [0.00010274163032567163]	|	Loss: 1.2474 	Average Acc: 100.00 
+================Train on train set================
+Epoch [29/34] Iter [900/1001] Learning Rate [6.150697724044418e-05]	|	Loss: 1.2474 	Average Acc: 100.00 
+================Train on train set================
+Epoch [30/34] Iter [930/1001] Learning Rate [3.055465010486102e-05]	|	Loss: 1.2475 	Average Acc: 100.00 
+================Train on train set================
+Epoch [31/34] Iter [960/1001] Learning Rate [1.022376909221101e-05]	|	Loss: 1.2474 	Average Acc: 100.00 
+================Train on train set================
+Epoch [32/34] Iter [990/1001] Learning Rate [7.370835893788508e-07]	|	Loss: 1.2474 	Average Acc: 100.00 
+================Train on train set================
+Epoch [33/34] Iter [1001/1001] Learning Rate [0.0]	|	Loss: 1.2474 	Average Acc: 100.00 
+================Reconstruction Diagnosis================
+ * Task 3: raw-avg=48.06, reconstructed-avg=49.04, avg-drop=-0.98
+   params: rel-l2=0.122087, max-abs=0.203646
+   task 0: raw=16.23, reconstructed=18.51, drop=-2.28
+   task 3: raw=79.89, reconstructed=79.57, drop=0.32
+================Test 1/1 of Task 3!================
+ * [mixed] [Batch] Last Average Acc: 75.14 (Best: 75.14)
+ * [mixed] [Task] Last Average Acc: 73.92 (Best: 73.92)
+ * [mixed] Per-Task Acc: [51.25, 94.12, 88.63, 79.57, 54.67, 70.5, 88.55, 64.25, 89.23, 64.21, 68.19]
+ * [agnostic] [Batch] Last Average Acc: 74.51 (Best: 74.51)
+ * [agnostic] [Task] Last Average Acc: 72.50 (Best: 72.50)
+ * [agnostic] Per-Task Acc: [44.88, 92.34, 85.83, 74.89, 54.67, 70.5, 88.55, 64.25, 89.23, 64.21, 68.19]
+================Result of Task 3 Testing (mixed)!================
+ * [Batch] Last Average Acc: 75.14 (Best: 75.14)
+ * [Task] Last Average Acc: 73.92 (Best: 73.92)
+ * Per-Task Acc (all): [51.25 94.12 88.63 79.57 54.67 70.5  88.55 64.25 89.23 64.21 68.19]
+================Result of Task 3 Testing (agnostic)!================
+ * [Batch] Last Average Acc: 74.51 (Best: 74.51)
+ * [Task] Last Average Acc: 72.50 (Best: 72.50)
+ * Per-Task Acc (all): [44.88 92.34 85.83 74.89 54.67 70.5  88.55 64.25 89.23 64.21 68.19]
+================Seen-Task Agnostic Diagnosis================
+ * Task 0: own-rank-1=99.91%, own-topk=100.00%, agg=confidence_weighted, pretrained=24.24, own-expert=51.25, rank1-expert=51.25, topk-experts=49.41, agnostic=44.88, best-fixed-expert=51.25
+   agg-config: temperature=0.300, dynamic-topk=true, keep-mass=0.220, keep-src=Aircraft, min-keep=1, min-src=Aircraft, preserve-own=true
+   rank1-dist=[T0:99.91%, T2:0.06%, T1:0.03%, T3:0.00%], topk-dist=[T0:25.00%, T1:25.00%, T2:25.00%, T3:25.00%]
+   expert-accs=[T0:51.25, T3:18.51, T1:17.76, T2:11.73], drops(own->topk=1.83, topk->agnostic=4.53, own->agnostic=6.36)
+   weights: full(pre=29.52%, own=65.21%, off=5.26%, H=0.20, kept=1.45, keep-pre=36.39%, keep-own=99.94%, keep-off=8.25%), fail|own-correct(pre=62.42%, own=22.32%, off=15.26%, H=0.46, kept=2.00, keep-pre=77.40%, keep-own=100.00%, keep-off=22.60%, n=323)
+   weights-experts: experts-only(own=92.76%, off=7.24%, H=0.06, kept=1.10, keep-own=100.00%, keep-off=10.14%), topk-fail|own-correct(own=26.62%, off=73.38%, H=0.56, kept=2.00, keep-own=100.00%, keep-off=100.00%, n=84)
+   when-own-correct: pretrained-wrong=64.70%, rank1-wrong=0.00%, topk-wrong=4.92%, agnostic-wrong=18.91%, agnostic-fixes-own-wrong=3.33%
+   confidence: pretrained(max=32.28, correct=31.00, margin=0.59, entropy=2.49, wrong-max=32.22), own(max=25.93, correct=25.66, margin=0.47, entropy=4.41, wrong-max=25.85)
+   own-split: imgExp+txtPre=37.83, imgPre+txtExp=24.39
+   top-offtask=[T3(topk=25.00%, acc=18.51, imgExp+txtPre=21.03, imgPre+txtExp=21.84, max=24.51, correct=24.02, margin=0.15, entropy=4.40, wrong-max=24.53); T1(topk=25.00%, acc=17.76, imgExp+txtPre=17.88, imgPre+txtExp=23.73, max=27.79, correct=27.29, margin=0.16, entropy=4.30, wrong-max=27.79); T2(topk=25.00%, acc=11.73, imgExp+txtPre=18.06, imgPre+txtExp=17.49, max=24.48, correct=23.91, margin=0.10, entropy=4.43, wrong-max=24.57)]
+   weight-offtask=[T3(w=2.36%, fail-w=6.73%, k=3.54%, k-fail=9.60%, ew=3.43%, ew-fail=34.07%, ek=4.86%, ek-fail=46.43%, acc=18.51, max=24.51, correct=24.02, margin=0.15, entropy=4.40, wrong-max=24.53); T1(w=1.83%, fail-w=5.94%, k=3.54%, k-fail=9.60%, ew=3.08%, ew-fail=33.72%, ek=4.17%, ek-fail=45.24%, acc=17.76, max=27.79, correct=27.29, margin=0.16, entropy=4.30, wrong-max=27.79); T2(w=1.08%, fail-w=2.59%, k=3.54%, k-fail=9.60%, ew=0.74%, ew-fail=5.60%, ek=1.11%, ek-fail=8.33%, acc=11.73, max=24.48, correct=23.91, margin=0.10, entropy=4.43, wrong-max=24.57)]
+ * Task 3: own-rank-1=96.54%, own-topk=100.00%, agg=confidence_weighted, pretrained=44.89, own-expert=79.57, rank1-expert=78.56, topk-experts=77.93, agnostic=74.89, best-fixed-expert=79.57
+   agg-config: temperature=0.300, dynamic-topk=true, keep-mass=0.450, keep-src=DTD, min-keep=1, min-src=DTD, preserve-own=true
+   rank1-dist=[T3:96.54%, T2:1.81%, T1:1.65%, T0:0.00%], topk-dist=[T0:25.00%, T1:25.00%, T2:25.00%, T3:25.00%]
+   expert-accs=[T3:79.57, T0:49.57, T1:44.20, T2:37.34], drops(own->topk=1.65, topk->agnostic=3.03, own->agnostic=4.68)
+   weights: full(pre=23.96%, own=72.45%, off=3.59%, H=0.11, kept=1.34, keep-pre=27.82%, keep-own=100.00%, keep-off=6.17%), fail|own-correct(pre=69.40%, own=18.10%, off=12.51%, H=0.39, kept=2.03, keep-pre=82.81%, keep-own=100.00%, keep-off=20.31%, n=128)
+   weights-experts: experts-only(own=90.43%, off=9.57%, H=0.08, kept=1.14, keep-own=100.00%, keep-off=14.26%), topk-fail|own-correct(own=26.81%, off=73.19%, H=0.53, kept=2.05, keep-own=100.00%, keep-off=104.92%, n=61)
+   when-own-correct: pretrained-wrong=47.79%, rank1-wrong=1.34%, topk-wrong=4.08%, agnostic-wrong=8.56%, agnostic-fixes-own-wrong=2.13%
+   confidence: pretrained(max=29.62, correct=28.56, margin=1.52, entropy=2.04, wrong-max=28.96), own(max=24.72, correct=24.39, margin=2.32, entropy=2.85, wrong-max=24.48)
+   own-split: imgExp+txtPre=72.02, imgPre+txtExp=65.32
+   top-offtask=[T0(topk=25.00%, acc=49.57, imgExp+txtPre=47.55, imgPre+txtExp=47.71, max=24.53, correct=24.12, margin=0.66, entropy=3.50, wrong-max=24.28); T1(topk=25.00%, acc=44.20, imgExp+txtPre=44.79, imgPre+txtExp=43.30, max=25.82, correct=25.37, margin=0.61, entropy=3.59, wrong-max=25.60); T2(topk=25.00%, acc=37.34, imgExp+txtPre=37.45, imgPre+txtExp=43.99, max=22.99, correct=22.45, margin=0.46, entropy=3.62, wrong-max=22.85)]
+   weight-offtask=[T2(w=1.53%, fail-w=6.58%, k=2.61%, k-fail=10.94%, ew=3.16%, ew-fail=30.74%, ek=4.84%, ek-fail=45.90%, acc=37.34, max=22.99, correct=22.45, margin=0.46, entropy=3.62, wrong-max=22.85); T0(w=1.07%, fail-w=3.25%, k=2.61%, k-fail=10.94%, ew=3.51%, ew-fail=21.75%, ek=5.16%, ek-fail=31.15%, acc=49.57, max=24.53, correct=24.12, margin=0.66, entropy=3.50, wrong-max=24.28); T1(w=0.98%, fail-w=2.67%, k=2.61%, k-fail=10.94%, ew=2.90%, ew-fail=20.70%, ek=4.26%, ek-fail=27.87%, acc=44.20, max=25.82, correct=25.37, margin=0.61, entropy=3.59, wrong-max=25.60)]
+================Task 4 Start!================
+Trainable Parameters for Task 4 : 9830400 / 159451137 (6.17%)
+================Task 4 Training!================
+The training samples number : 21600
+================Train on train set================
+Epoch [0/3] Iter [338/1001] Learning Rate [0.00012576569772619956]	|	Loss: 1.0625 	Average Acc: 92.32 
+================Train on train set================
+Epoch [1/3] Iter [676/1001] Learning Rate [4.3303630369447554e-05]	|	Loss: 0.9094 	Average Acc: 98.13 
+================Train on train set================
+Epoch [2/3] Iter [1001/1001] Learning Rate [0.0]	|	Loss: 0.8941 	Average Acc: 98.79 
+================Reconstruction Diagnosis================
+ * Task 4: raw-avg=60.27, reconstructed-avg=60.26, avg-drop=0.01
+   params: rel-l2=0.027829, max-abs=0.045410
+   task 0: raw=21.87, reconstructed=24.33, drop=-2.46
+   task 4: raw=98.67, reconstructed=96.19, drop=2.48
+================Test 1/1 of Task 4!================

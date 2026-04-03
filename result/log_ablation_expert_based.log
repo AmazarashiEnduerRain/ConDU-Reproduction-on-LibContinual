@@ -1,0 +1,861 @@
+{'augment': True,
+ 'backbone': {'kwargs': {'act_layer': 'QuickGELU',
+                         'device': 'cuda',
+                         'model_name': 'ViT-B/16',
+                         'original_impl': True},
+              'name': 'clip'},
+ 'batch_size': 64,
+ 'batch_size_eval': 128,
+ 'buffer': {'kwargs': {'batch_size': 128,
+                       'buffer_size': 0,
+                       'strategy': 'herding'},
+            'name': 'LinearBuffer'},
+ 'classifier': {'kwargs': {'eval_mode': 'mixed',
+                           'expert_prototype': True,
+                           'few_shot': 0,
+                           'label_smoothing': 0.2,
+                           'logits_num': 4},
+                'name': 'ConDU'},
+ 'data_root': './data',
+ 'dataset': 'multi-dataset',
+ 'deterministic': True,
+ 'device_ids': ['0'],
+ 'epoch': 100,
+ 'eval_with_test': True,
+ 'image_size': 224,
+ 'inc_cls_num': 0,
+ 'includes': ['headers/data.yaml',
+              'headers/device.yaml',
+              'headers/model.yaml',
+              'headers/optimizer.yaml',
+              'headers/test.yaml'],
+ 'init_cls_num': 0,
+ 'lr_scheduler': {'kwargs': {'warmup_length': 100},
+                  'name': 'CosineAnnealingWarmUpConDU'},
+ 'max_iterations': 1000,
+ 'n_gpu': 1,
+ 'num_workers': 12,
+ 'optimizer': {'kwargs': {'betas': [0.9, 0.999],
+                          'lr': 0.001,
+                          'weight_decay': 0.0},
+               'name': 'AdamW'},
+ 'pin_memory': True,
+ 'save_path': './log/condu_ablation_expert_proto_FT',
+ 'seed': 42,
+ 'setting': 'task-agnostic',
+ 'shuffle_tasks': False,
+ 'task_datasets': [{'name': 'Aircraft',
+                    'templates': ['a photo of a {c}, a type of aircraft.',
+                                  'a photo of the {c}, a type of aircraft.']},
+                   {'classnames': ['off-center face',
+                                   'centered face',
+                                   'leopard',
+                                   'motorbike',
+                                   'accordion',
+                                   'airplane',
+                                   'anchor',
+                                   'ant',
+                                   'barrel',
+                                   'bass',
+                                   'beaver',
+                                   'binocular',
+                                   'bonsai',
+                                   'brain',
+                                   'brontosaurus',
+                                   'buddha',
+                                   'butterfly',
+                                   'camera',
+                                   'cannon',
+                                   'side of a car',
+                                   'ceiling fan',
+                                   'cellphone',
+                                   'chair',
+                                   'chandelier',
+                                   'body of a cougar cat',
+                                   'face of a cougar cat',
+                                   'crab',
+                                   'crayfish',
+                                   'crocodile',
+                                   'head of a  crocodile',
+                                   'cup',
+                                   'dalmatian',
+                                   'dollar bill',
+                                   'dolphin',
+                                   'dragonfly',
+                                   'electric guitar',
+                                   'elephant',
+                                   'emu',
+                                   'euphonium',
+                                   'ewer',
+                                   'ferry',
+                                   'flamingo',
+                                   'head of a flamingo',
+                                   'garfield',
+                                   'gerenuk',
+                                   'gramophone',
+                                   'grand piano',
+                                   'hawksbill',
+                                   'headphone',
+                                   'hedgehog',
+                                   'helicopter',
+                                   'ibis',
+                                   'inline skate',
+                                   'joshua tree',
+                                   'kangaroo',
+                                   'ketch',
+                                   'lamp',
+                                   'laptop',
+                                   'llama',
+                                   'lobster',
+                                   'lotus',
+                                   'mandolin',
+                                   'mayfly',
+                                   'menorah',
+                                   'metronome',
+                                   'minaret',
+                                   'nautilus',
+                                   'octopus',
+                                   'okapi',
+                                   'pagoda',
+                                   'panda',
+                                   'pigeon',
+                                   'pizza',
+                                   'platypus',
+                                   'pyramid',
+                                   'revolver',
+                                   'rhino',
+                                   'rooster',
+                                   'saxophone',
+                                   'schooner',
+                                   'scissors',
+                                   'scorpion',
+                                   'sea horse',
+                                   'snoopy (cartoon beagle)',
+                                   'soccer ball',
+                                   'stapler',
+                                   'starfish',
+                                   'stegosaurus',
+                                   'stop sign',
+                                   'strawberry',
+                                   'sunflower',
+                                   'tick',
+                                   'trilobite',
+                                   'umbrella',
+                                   'watch',
+                                   'water lilly',
+                                   'wheelchair',
+                                   'wild cat',
+                                   'windsor chair',
+                                   'wrench',
+                                   'yin and yang symbol'],
+                    'name': 'Caltech101',
+                    'templates': ['a photo of a {c}.',
+                                  'a painting of a {c}.',
+                                  'a plastic {c}.',
+                                  'a sculpture of a {c}.',
+                                  'a sketch of a {c}.',
+                                  'a tattoo of a {c}.',
+                                  'a toy {c}.',
+                                  'a rendition of a {c}.',
+                                  'a embroidered {c}.',
+                                  'a cartoon {c}.',
+                                  'a {c} in a video game.',
+                                  'a plushie {c}.',
+                                  'a origami {c}.',
+                                  'art of a {c}.',
+                                  'graffiti of a {c}.',
+                                  'a drawing of a {c}.',
+                                  'a doodle of a {c}.',
+                                  'a photo of the {c}.',
+                                  'a painting of the {c}.',
+                                  'the plastic {c}.',
+                                  'a sculpture of the {c}.',
+                                  'a sketch of the {c}.',
+                                  'a tattoo of the {c}.',
+                                  'the toy {c}.',
+                                  'a rendition of the {c}.',
+                                  'the embroidered {c}.',
+                                  'the cartoon {c}.',
+                                  'the {c} in a video game.',
+                                  'the plushie {c}.',
+                                  'the origami {c}.',
+                                  'art of the {c}.',
+                                  'graffiti of the {c}.',
+                                  'a drawing of the {c}.',
+                                  'a doodle of the {c}.']},
+                   {'name': 'CIFAR100',
+                    'templates': ['a photo of a {c}.',
+                                  'a blurry photo of a {c}.',
+                                  'a black and white photo of a {c}.',
+                                  'a low contrast photo of a {c}.',
+                                  'a high contrast photo of a {c}.',
+                                  'a bad photo of a {c}.',
+                                  'a good photo of a {c}.',
+                                  'a photo of a small {c}.',
+                                  'a photo of a big {c}.',
+                                  'a photo of the {c}.',
+                                  'a blurry photo of the {c}.',
+                                  'a black and white photo of the {c}.',
+                                  'a low contrast photo of the {c}.',
+                                  'a high contrast photo of the {c}.',
+                                  'a bad photo of the {c}.',
+                                  'a good photo of the {c}.',
+                                  'a photo of the small {c}.',
+                                  'a photo of the big {c}.']},
+                   {'name': 'DTD',
+                    'templates': ['a photo of a {c} texture.',
+                                  'a photo of a {c} pattern.',
+                                  'a photo of a {c} thing.',
+                                  'a photo of a {c} object.',
+                                  'a photo of the {c} texture.',
+                                  'a photo of the {c} pattern.',
+                                  'a photo of the {c} thing.',
+                                  'a photo of the {c} object.']},
+                   {'classnames': ['annual crop land',
+                                   'forest',
+                                   'brushland or shrubland',
+                                   'highway or road',
+                                   'industrial buildings or commercial '
+                                   'buildings',
+                                   'pasture land',
+                                   'permanent crop land',
+                                   'residential buildings or homes or '
+                                   'apartments',
+                                   'river',
+                                   'lake or sea'],
+                    'name': 'EuroSAT',
+                    'templates': ['a centered satellite photo of {c}.',
+                                  'a centered satellite photo of a {c}.',
+                                  'a centered satellite photo of the {c}.']},
+                   {'classnames': ['pink primrose',
+                                   'hard-leaved pocket orchid',
+                                   'canterbury bells',
+                                   'sweet pea',
+                                   'english marigold',
+                                   'tiger lily',
+                                   'moon orchid',
+                                   'bird of paradise',
+                                   'monkshood',
+                                   'globe thistle',
+                                   'snapdragon',
+                                   "colt's foot",
+                                   'king protea',
+                                   'spear thistle',
+                                   'yellow iris',
+                                   'globe-flower',
+                                   'purple coneflower',
+                                   'peruvian lily',
+                                   'balloon flower',
+                                   'giant white arum lily',
+                                   'fire lily',
+                                   'pincushion flower',
+                                   'fritillary',
+                                   'red ginger',
+                                   'grape hyacinth',
+                                   'corn poppy',
+                                   'prince of wales feathers',
+                                   'stemless gentian',
+                                   'artichoke',
+                                   'sweet william',
+                                   'carnation',
+                                   'garden phlox',
+                                   'love in the mist',
+                                   'mexican aster',
+                                   'alpine sea holly',
+                                   'ruby-lipped cattleya',
+                                   'cape flower',
+                                   'great masterwort',
+                                   'siam tulip',
+                                   'lenten rose',
+                                   'barbeton daisy',
+                                   'daffodil',
+                                   'sword lily',
+                                   'poinsettia',
+                                   'bolero deep blue',
+                                   'wallflower',
+                                   'marigold',
+                                   'buttercup',
+                                   'oxeye daisy',
+                                   'common dandelion',
+                                   'petunia',
+                                   'wild pansy',
+                                   'primula',
+                                   'sunflower',
+                                   'pelargonium',
+                                   'bishop of llandaff',
+                                   'gaura',
+                                   'geranium',
+                                   'orange dahlia',
+                                   'pink-yellow dahlia',
+                                   'cautleya spicata',
+                                   'japanese anemone',
+                                   'black-eyed susan',
+                                   'silverbush',
+                                   'californian poppy',
+                                   'osteospermum',
+                                   'spring crocus',
+                                   'bearded iris',
+                                   'windflower',
+                                   'tree poppy',
+                                   'gazania',
+                                   'azalea',
+                                   'water lily',
+                                   'rose',
+                                   'thorn apple',
+                                   'morning glory',
+                                   'passion flower',
+                                   'lotus',
+                                   'toad lily',
+                                   'anthurium',
+                                   'frangipani',
+                                   'clematis',
+                                   'hibiscus',
+                                   'columbine',
+                                   'desert-rose',
+                                   'tree mallow',
+                                   'magnolia',
+                                   'cyclamen',
+                                   'watercress',
+                                   'canna lily',
+                                   'hippeastrum',
+                                   'bee balm',
+                                   'ball moss',
+                                   'foxglove',
+                                   'bougainvillea',
+                                   'camellia',
+                                   'mallow',
+                                   'mexican petunia',
+                                   'bromelia',
+                                   'blanket flower',
+                                   'trumpet creeper',
+                                   'blackberry lily'],
+                    'name': 'Flowers',
+                    'templates': ['a photo of a {c}, a type of flower.']},
+                   {'name': 'Food',
+                    'templates': ['a photo of a {c}, a type of food.']},
+                   {'name': 'MNIST',
+                    'templates': ['a photo of the number: "{c}".']},
+                   {'name': 'OxfordPet',
+                    'templates': ['a photo of a {c}, a type of pet.']},
+                   {'name': 'StanfordCars',
+                    'templates': ['a photo of a {c}, a type of car.',
+                                  'a photo of a {c}.',
+                                  'a photo of the {c}.',
+                                  'a photo of my {c}.',
+                                  'i love my {c}!',
+                                  'a photo of my dirty {c}.',
+                                  'a photo of my clean {c}.',
+                                  'a photo of my new {c}.',
+                                  'a photo of my old {c}.']},
+                   {'name': 'SUN397',
+                    'templates': ['a photo of a {c}.', 'a photo of the {c}.']}],
+ 'task_learning_rates': [5e-05,
+                         1e-05,
+                         1e-05,
+                         1e-05,
+                         1e-05,
+                         1e-05,
+                         1e-05,
+                         5e-05,
+                         1e-05,
+                         1e-05,
+                         1e-05],
+ 'task_num': 11,
+ 'test_trfms': [{'_clip_eval_transform': {'image_size': 224}}],
+ 'testing_per_task': False,
+ 'testing_times': 1,
+ 'train_trfms': [{'_clip_train_transform': {'image_size': 224,
+                                            'scale_max': 1.0,
+                                            'scale_min': 0.9}}],
+ 'val_per_epoch': 100,
+ 'warmup': 3}
+================Task 0 Start!================
+Trainable Parameters for Task 0 : 149620737 / 149620737 (100.00%)
+================Task 0 Training!================
+The training samples number : 3334
+================Train on train set================
+Epoch [0/19] Iter [53/1001] Learning Rate [2.65e-05]	|	Loss: 3.2105 	Average Acc: 33.88 
+================Train on train set================
+Epoch [1/19] Iter [106/1001] Learning Rate [4.9996192378909786e-05]	|	Loss: 2.7177 	Average Acc: 48.64 
+================Train on train set================
+Epoch [2/19] Iter [159/1001] Learning Rate [4.94893812399836e-05]	|	Loss: 2.3987 	Average Acc: 61.60 
+================Train on train set================
+Epoch [3/19] Iter [212/1001] Learning Rate [4.814676462024988e-05]	|	Loss: 2.0377 	Average Acc: 78.86 
+================Train on train set================
+Epoch [4/19] Iter [265/1001] Learning Rate [4.601416508739211e-05]	|	Loss: 1.8059 	Average Acc: 89.16 
+================Train on train set================
+Epoch [5/19] Iter [318/1001] Learning Rate [4.31643667742744e-05]	|	Loss: 1.6451 	Average Acc: 97.14 
+================Train on train set================
+Epoch [6/19] Iter [371/1001] Learning Rate [3.969463130731183e-05]	|	Loss: 1.5577 	Average Acc: 98.97 
+================Train on train set================
+Epoch [7/19] Iter [424/1001] Learning Rate [3.572337833507865e-05]	|	Loss: 1.5055 	Average Acc: 99.76 
+================Train on train set================
+Epoch [8/19] Iter [477/1001] Learning Rate [3.138614394839476e-05]	|	Loss: 1.4752 	Average Acc: 99.94 
+================Train on train set================
+Epoch [9/19] Iter [530/1001] Learning Rate [2.6830954928190794e-05]	|	Loss: 1.4612 	Average Acc: 99.97 
+================Train on train set================
+Epoch [10/19] Iter [583/1001] Learning Rate [2.2213276694841863e-05]	|	Loss: 1.4503 	Average Acc: 99.97 
+================Train on train set================
+Epoch [11/19] Iter [636/1001] Learning Rate [1.7690707381931583e-05]	|	Loss: 1.4433 	Average Acc: 100.00 
+================Train on train set================
+Epoch [12/19] Iter [689/1001] Learning Rate [1.3417599122003455e-05]	|	Loss: 1.4402 	Average Acc: 100.00 
+================Train on train set================
+Epoch [13/19] Iter [742/1001] Learning Rate [9.539790116061143e-06]	|	Loss: 1.4356 	Average Acc: 100.00 
+================Train on train set================
+Epoch [14/19] Iter [795/1001] Learning Rate [6.189627277606888e-06]	|	Loss: 1.4347 	Average Acc: 99.97 
+================Train on train set================
+Epoch [15/19] Iter [848/1001] Learning Rate [3.4814493249014116e-06]	|	Loss: 1.4328 	Average Acc: 100.00 
+================Train on train set================
+Epoch [16/19] Iter [901/1001] Learning Rate [1.5076844803522922e-06]	|	Loss: 1.4323 	Average Acc: 99.97 
+================Train on train set================
+Epoch [17/19] Iter [954/1001] Learning Rate [3.3569595982576583e-07]	|	Loss: 1.4312 	Average Acc: 100.00 
+================Train on train set================
+Epoch [18/19] Iter [1001/1001] Learning Rate [0.0]	|	Loss: 1.4313 	Average Acc: 100.00 
+================Test 1/1 of Task 0!================
+ * [Batch] Last Average Acc: 70.60 (Best: 70.60)
+ * [Task] Last Average Acc: 65.54 (Best: 65.54)
+ * Per-Task Acc: [24.3, 87.85, 68.11, 44.89, 58.06, 70.32, 88.0, 60.24, 88.17, 64.11, 66.86]
+================Result of Task 0 Testing!================
+ * [Batch] Last Average Acc: 70.60 (Best: 70.60)
+ * [Task] Last Average Acc: 65.54 (Best: 65.54)
+ * Per-Task Acc (all): [24.3  87.85 68.11 44.89 58.06 70.32 88.   60.24 88.17 64.11 66.86]
+================Task 1 Start!================
+Trainable Parameters for Task 1 : 149620737 / 149620737 (100.00%)
+================Task 1 Training!================
+The training samples number : 6941
+================Train on train set================
+Epoch [0/10] Iter [109/1001] Learning Rate [9.998050575201772e-06]	|	Loss: 1.7369 	Average Acc: 94.54 
+================Train on train set================
+Epoch [1/10] Iter [218/1001] Learning Rate [9.588773128419907e-06]	|	Loss: 1.5022 	Average Acc: 98.38 
+================Train on train set================
+Epoch [2/10] Iter [327/1001] Learning Rate [8.523171049817974e-06]	|	Loss: 1.4571 	Average Acc: 99.40 
+================Train on train set================
+Epoch [3/10] Iter [436/1001] Learning Rate [6.953655642446371e-06]	|	Loss: 1.4383 	Average Acc: 99.76 
+================Train on train set================
+Epoch [4/10] Iter [545/1001] Learning Rate [5.1047120994167855e-06]	|	Loss: 1.4306 	Average Acc: 99.81 
+================Train on train set================
+Epoch [5/10] Iter [654/1001] Learning Rate [3.2407917579764926e-06]	|	Loss: 1.4251 	Average Acc: 99.91 
+================Train on train set================
+Epoch [6/10] Iter [763/1001] Learning Rate [1.6284880620813832e-06]	|	Loss: 1.4220 	Average Acc: 99.94 
+================Train on train set================
+Epoch [7/10] Iter [872/1001] Learning Rate [4.984061429890324e-07]	|	Loss: 1.4209 	Average Acc: 99.96 
+================Train on train set================
+Epoch [8/10] Iter [981/1001] Learning Rate [1.2179748700878457e-08]	|	Loss: 1.4204 	Average Acc: 99.97 
+================Train on train set================
+Epoch [9/10] Iter [1001/1001] Learning Rate [0.0]	|	Loss: 1.4199 	Average Acc: 100.00 
+================Test 1/1 of Task 1!================
+ * [Batch] Last Average Acc: 72.63 (Best: 72.63)
+ * [Task] Last Average Acc: 70.01 (Best: 70.01)
+ * Per-Task Acc: [60.73, 94.93, 68.16, 44.57, 58.59, 70.48, 88.14, 65.24, 88.12, 63.9, 67.27]
+================Result of Task 1 Testing!================
+ * [Batch] Last Average Acc: 72.63 (Best: 72.63)
+ * [Task] Last Average Acc: 70.01 (Best: 70.01)
+ * Per-Task Acc (all): [60.73 94.93 68.16 44.57 58.59 70.48 88.14 65.24 88.12 63.9  67.27]
+================Task 2 Start!================
+Trainable Parameters for Task 2 : 149620737 / 149620737 (100.00%)
+================Task 2 Training!================
+The training samples number : 50000
+================Train on train set================
+Epoch [0/2] Iter [782/1001] Learning Rate [1.3911988595081894e-06]	|	Loss: 1.8543 	Average Acc: 84.48 
+================Train on train set================
+Epoch [1/2] Iter [1001/1001] Learning Rate [0.0]	|	Loss: 1.5985 	Average Acc: 93.97 
+================Test 1/1 of Task 2!================
+ * [Batch] Last Average Acc: 74.49 (Best: 74.49)
+ * [Task] Last Average Acc: 71.52 (Best: 71.52)
+ * Per-Task Acc: [59.86, 94.3, 88.31, 44.2, 57.94, 70.55, 87.61, 63.86, 88.39, 63.85, 67.9]
+================Result of Task 2 Testing!================
+ * [Batch] Last Average Acc: 74.49 (Best: 74.49)
+ * [Task] Last Average Acc: 71.52 (Best: 71.52)
+ * Per-Task Acc (all): [59.86 94.3  88.31 44.2  57.94 70.55 87.61 63.86 88.39 63.85 67.9 ]
+================Task 3 Start!================
+Trainable Parameters for Task 3 : 149620737 / 149620737 (100.00%)
+================Task 3 Training!================
+The training samples number : 1880
+================Train on train set================
+Epoch [0/34] Iter [30/1001] Learning Rate [3e-06]	|	Loss: 2.4815 	Average Acc: 55.00 
+================Train on train set================
+Epoch [1/34] Iter [60/1001] Learning Rate [6e-06]	|	Loss: 1.8961 	Average Acc: 79.67 
+================Train on train set================
+Epoch [2/34] Iter [90/1001] Learning Rate [9e-06]	|	Loss: 1.6304 	Average Acc: 91.16 
+================Train on train set================
+Epoch [3/34] Iter [120/1001] Learning Rate [9.989007341460251e-06]	|	Loss: 1.4709 	Average Acc: 96.77 
+================Train on train set================
+Epoch [4/34] Iter [150/1001] Learning Rate [9.927039492417452e-06]	|	Loss: 1.3821 	Average Acc: 99.38 
+================Train on train set================
+Epoch [5/34] Iter [180/1001] Learning Rate [9.811089967646427e-06]	|	Loss: 1.3344 	Average Acc: 99.90 
+================Train on train set================
+Epoch [6/34] Iter [210/1001] Learning Rate [9.642429134404568e-06]	|	Loss: 1.3092 	Average Acc: 100.00 
+================Train on train set================
+Epoch [7/34] Iter [240/1001] Learning Rate [9.42290487607542e-06]	|	Loss: 1.2934 	Average Acc: 100.00 
+================Train on train set================
+Epoch [8/34] Iter [270/1001] Learning Rate [9.154922346371641e-06]	|	Loss: 1.2828 	Average Acc: 100.00 
+================Train on train set================
+Epoch [9/34] Iter [300/1001] Learning Rate [8.841417617967618e-06]	|	Loss: 1.2752 	Average Acc: 100.00 
+================Train on train set================
+Epoch [10/34] Iter [330/1001] Learning Rate [8.485825514272824e-06]	|	Loss: 1.2701 	Average Acc: 100.00 
+================Train on train set================
+Epoch [11/34] Iter [360/1001] Learning Rate [8.092041976787772e-06]	|	Loss: 1.2671 	Average Acc: 100.00 
+================Train on train set================
+Epoch [12/34] Iter [390/1001] Learning Rate [7.66438138035365e-06]	|	Loss: 1.2646 	Average Acc: 100.00 
+================Train on train set================
+Epoch [13/34] Iter [420/1001] Learning Rate [7.207529263958727e-06]	|	Loss: 1.2626 	Average Acc: 100.00 
+================Train on train set================
+Epoch [14/34] Iter [450/1001] Learning Rate [6.7264909949926735e-06]	|	Loss: 1.2609 	Average Acc: 100.00 
+================Train on train set================
+Epoch [15/34] Iter [480/1001] Learning Rate [6.2265369293940135e-06]	|	Loss: 1.2591 	Average Acc: 100.00 
+================Train on train set================
+Epoch [16/34] Iter [510/1001] Learning Rate [5.7131446685275595e-06]	|	Loss: 1.2575 	Average Acc: 100.00 
+================Train on train set================
+Epoch [17/34] Iter [540/1001] Learning Rate [5.1919390454376e-06]	|	Loss: 1.2566 	Average Acc: 100.00 
+================Train on train set================
+Epoch [18/34] Iter [570/1001] Learning Rate [4.668630498000001e-06]	|	Loss: 1.2555 	Average Acc: 100.00 
+================Train on train set================
+Epoch [19/34] Iter [600/1001] Learning Rate [4.148952504169838e-06]	|	Loss: 1.2548 	Average Acc: 100.00 
+================Train on train set================
+Epoch [20/34] Iter [630/1001] Learning Rate [3.6385987647971287e-06]	|	Loss: 1.2539 	Average Acc: 100.00 
+================Train on train set================
+Epoch [21/34] Iter [660/1001] Learning Rate [3.1431608222488263e-06]	|	Loss: 1.2537 	Average Acc: 100.00 
+================Train on train set================
+Epoch [22/34] Iter [690/1001] Learning Rate [2.6680667983005446e-06]	|	Loss: 1.2533 	Average Acc: 100.00 
+================Train on train set================
+Epoch [23/34] Iter [720/1001] Learning Rate [2.218521922498476e-06]	|	Loss: 1.2531 	Average Acc: 100.00 
+================Train on train set================
+Epoch [24/34] Iter [750/1001] Learning Rate [1.7994515025752236e-06]	|	Loss: 1.2526 	Average Acc: 100.00 
+================Train on train set================
+Epoch [25/34] Iter [780/1001] Learning Rate [1.4154469617475864e-06]	|	Loss: 1.2524 	Average Acc: 100.00 
+================Train on train set================
+Epoch [26/34] Iter [810/1001] Learning Rate [1.0707155341229902e-06]	|	Loss: 1.2522 	Average Acc: 100.00 
+================Train on train set================
+Epoch [27/34] Iter [840/1001] Learning Rate [7.690341693621805e-07]	|	Loss: 1.2521 	Average Acc: 100.00 
+================Train on train set================
+Epoch [28/34] Iter [870/1001] Learning Rate [5.137081516283582e-07]	|	Loss: 1.2519 	Average Acc: 100.00 
+================Train on train set================
+Epoch [29/34] Iter [900/1001] Learning Rate [3.0753488620222095e-07]	|	Loss: 1.2519 	Average Acc: 100.00 
+================Train on train set================
+Epoch [30/34] Iter [930/1001] Learning Rate [1.5277325052430513e-07]	|	Loss: 1.2519 	Average Acc: 100.00 
+================Train on train set================
+Epoch [31/34] Iter [960/1001] Learning Rate [5.111884546105506e-08]	|	Loss: 1.2518 	Average Acc: 100.00 
+================Train on train set================
+Epoch [32/34] Iter [990/1001] Learning Rate [3.685417946894254e-09]	|	Loss: 1.2517 	Average Acc: 100.00 
+================Train on train set================
+Epoch [33/34] Iter [1001/1001] Learning Rate [0.0]	|	Loss: 1.2515 	Average Acc: 100.00 
+================Test 1/1 of Task 3!================
+ * [Batch] Last Average Acc: 75.35 (Best: 75.35)
+ * [Task] Last Average Acc: 74.71 (Best: 74.71)
+ * Per-Task Acc: [59.74, 94.35, 87.83, 76.76, 57.61, 71.13, 87.75, 65.9, 88.47, 64.62, 67.68]
+================Result of Task 3 Testing!================
+ * [Batch] Last Average Acc: 75.35 (Best: 75.35)
+ * [Task] Last Average Acc: 74.71 (Best: 74.71)
+ * Per-Task Acc (all): [59.74 94.35 87.83 76.76 57.61 71.13 87.75 65.9  88.47 64.62 67.68]
+================Task 4 Start!================
+Trainable Parameters for Task 4 : 149620737 / 149620737 (100.00%)
+================Task 4 Training!================
+The training samples number : 21600
+================Train on train set================
+Epoch [0/3] Iter [338/1001] Learning Rate [8.384379848413304e-06]	|	Loss: 0.9830 	Average Acc: 95.10 
+================Train on train set================
+Epoch [1/3] Iter [676/1001] Learning Rate [2.886908691296504e-06]	|	Loss: 0.8953 	Average Acc: 98.60 
+================Train on train set================
+Epoch [2/3] Iter [1001/1001] Learning Rate [0.0]	|	Loss: 0.8775 	Average Acc: 99.54 
+================Test 1/1 of Task 4!================
+ * [Batch] Last Average Acc: 77.39 (Best: 77.39)
+ * [Task] Last Average Acc: 78.17 (Best: 78.17)
+ * Per-Task Acc: [59.71, 94.35, 87.59, 76.33, 98.24, 71.25, 87.9, 64.73, 87.87, 64.51, 67.34]
+================Result of Task 4 Testing!================
+ * [Batch] Last Average Acc: 77.39 (Best: 77.39)
+ * [Task] Last Average Acc: 78.17 (Best: 78.17)
+ * Per-Task Acc (all): [59.71 94.35 87.59 76.33 98.24 71.25 87.9  64.73 87.87 64.51 67.34]
+================Task 5 Start!================
+Trainable Parameters for Task 5 : 149620737 / 149620737 (100.00%)
+================Task 5 Training!================
+The training samples number : 1020
+================Train on train set================
+Epoch [0/63] Iter [16/1001] Learning Rate [1.6000000000000001e-06]	|	Loss: 2.8738 	Average Acc: 68.95 
+================Train on train set================
+Epoch [1/63] Iter [32/1001] Learning Rate [3.2000000000000003e-06]	|	Loss: 2.3148 	Average Acc: 81.96 
+================Train on train set================
+Epoch [2/63] Iter [48/1001] Learning Rate [4.800000000000001e-06]	|	Loss: 1.9381 	Average Acc: 95.79 
+================Train on train set================
+Epoch [3/63] Iter [64/1001] Learning Rate [6.4000000000000006e-06]	|	Loss: 1.7492 	Average Acc: 99.41 
+================Train on train set================
+Epoch [4/63] Iter [80/1001] Learning Rate [8e-06]	|	Loss: 1.6464 	Average Acc: 100.00 
+================Train on train set================
+Epoch [5/63] Iter [96/1001] Learning Rate [9.600000000000001e-06]	|	Loss: 1.5930 	Average Acc: 100.00 
+================Train on train set================
+Epoch [6/63] Iter [112/1001] Learning Rate [9.996314582053106e-06]	|	Loss: 1.5616 	Average Acc: 100.00 
+================Train on train set================
+Epoch [7/63] Iter [128/1001] Learning Rate [9.9778098230154e-06]	|	Loss: 1.5415 	Average Acc: 100.00 
+================Train on train set================
+Epoch [8/63] Iter [144/1001] Learning Rate [9.94378190523503e-06]	|	Loss: 1.5237 	Average Acc: 100.00 
+================Train on train set================
+Epoch [9/63] Iter [160/1001] Learning Rate [9.894336943808426e-06]	|	Loss: 1.5113 	Average Acc: 100.00 
+================Train on train set================
+Epoch [10/63] Iter [176/1001] Learning Rate [9.829629131445342e-06]	|	Loss: 1.5013 	Average Acc: 100.00 
+================Train on train set================
+Epoch [11/63] Iter [192/1001] Learning Rate [9.749860257623262e-06]	|	Loss: 1.4927 	Average Acc: 100.00 
+================Train on train set================
+Epoch [12/63] Iter [208/1001] Learning Rate [9.655279079312643e-06]	|	Loss: 1.4858 	Average Acc: 100.00 
+================Train on train set================
+Epoch [13/63] Iter [224/1001] Learning Rate [9.546180545235344e-06]	|	Loss: 1.4810 	Average Acc: 100.00 
+================Train on train set================
+Epoch [14/63] Iter [240/1001] Learning Rate [9.42290487607542e-06]	|	Loss: 1.4751 	Average Acc: 100.00 
+================Train on train set================
+Epoch [15/63] Iter [256/1001] Learning Rate [9.285836503510562e-06]	|	Loss: 1.4714 	Average Acc: 100.00 
+================Train on train set================
+Epoch [16/63] Iter [272/1001] Learning Rate [9.13540287137281e-06]	|	Loss: 1.4671 	Average Acc: 100.00 
+================Train on train set================
+Epoch [17/63] Iter [288/1001] Learning Rate [8.972073102677091e-06]	|	Loss: 1.4634 	Average Acc: 100.00 
+================Train on train set================
+Epoch [18/63] Iter [304/1001] Learning Rate [8.796356536674404e-06]	|	Loss: 1.4617 	Average Acc: 100.00 
+================Train on train set================
+Epoch [19/63] Iter [320/1001] Learning Rate [8.608801140491811e-06]	|	Loss: 1.4577 	Average Acc: 100.00 
+================Train on train set================
+Epoch [20/63] Iter [336/1001] Learning Rate [8.409991800312493e-06]	|	Loss: 1.4558 	Average Acc: 100.00 
+================Train on train set================
+Epoch [21/63] Iter [352/1001] Learning Rate [8.200548497424779e-06]	|	Loss: 1.4535 	Average Acc: 100.00 
+================Train on train set================
+Epoch [22/63] Iter [368/1001] Learning Rate [7.981124374828079e-06]	|	Loss: 1.4495 	Average Acc: 100.00 
+================Train on train set================
+Epoch [23/63] Iter [384/1001] Learning Rate [7.752403700424978e-06]	|	Loss: 1.4462 	Average Acc: 100.00 
+================Train on train set================
+Epoch [24/63] Iter [400/1001] Learning Rate [7.515099733151177e-06]	|	Loss: 1.4446 	Average Acc: 100.00 
+================Train on train set================
+Epoch [25/63] Iter [416/1001] Learning Rate [7.269952498697734e-06]	|	Loss: 1.4429 	Average Acc: 100.00 
+================Train on train set================
+Epoch [26/63] Iter [432/1001] Learning Rate [7.017726481761951e-06]	|	Loss: 1.4416 	Average Acc: 100.00 
+================Train on train set================
+Epoch [27/63] Iter [448/1001] Learning Rate [6.759208242023509e-06]	|	Loss: 1.4410 	Average Acc: 100.00 
+================Train on train set================
+Epoch [28/63] Iter [464/1001] Learning Rate [6.495203961280434e-06]	|	Loss: 1.4407 	Average Acc: 100.00 
+================Train on train set================
+Epoch [29/63] Iter [480/1001] Learning Rate [6.2265369293940135e-06]	|	Loss: 1.4401 	Average Acc: 100.00 
+================Train on train set================
+Epoch [30/63] Iter [496/1001] Learning Rate [5.954044976882725e-06]	|	Loss: 1.4393 	Average Acc: 100.00 
+================Train on train set================
+Epoch [31/63] Iter [512/1001] Learning Rate [5.678577862171523e-06]	|	Loss: 1.4373 	Average Acc: 100.00 
+================Train on train set================
+Epoch [32/63] Iter [528/1001] Learning Rate [5.400994621644294e-06]	|	Loss: 1.4358 	Average Acc: 100.00 
+================Train on train set================
+Epoch [33/63] Iter [544/1001] Learning Rate [5.1221608907632665e-06]	|	Loss: 1.4343 	Average Acc: 100.00 
+================Train on train set================
+Epoch [34/63] Iter [560/1001] Learning Rate [4.842946204609359e-06]	|	Loss: 1.4336 	Average Acc: 100.00 
+================Train on train set================
+Epoch [35/63] Iter [576/1001] Learning Rate [4.564221286261709e-06]	|	Loss: 1.4334 	Average Acc: 100.00 
+================Train on train set================
+Epoch [36/63] Iter [592/1001] Learning Rate [4.286855331472441e-06]	|	Loss: 1.4324 	Average Acc: 100.00 
+================Train on train set================
+Epoch [37/63] Iter [608/1001] Learning Rate [4.01171329810437e-06]	|	Loss: 1.4317 	Average Acc: 100.00 
+================Train on train set================
+Epoch [38/63] Iter [624/1001] Learning Rate [3.739653208784433e-06]	|	Loss: 1.4306 	Average Acc: 100.00 
+================Train on train set================
+Epoch [39/63] Iter [640/1001] Learning Rate [3.471523475184472e-06]	|	Loss: 1.4303 	Average Acc: 100.00 
+================Train on train set================
+Epoch [40/63] Iter [656/1001] Learning Rate [3.2081602522734987e-06]	|	Loss: 1.4301 	Average Acc: 100.00 
+================Train on train set================
+Epoch [41/63] Iter [672/1001] Learning Rate [2.9503848307921367e-06]	|	Loss: 1.4294 	Average Acc: 100.00 
+================Train on train set================
+Epoch [42/63] Iter [688/1001] Learning Rate [2.699001076080742e-06]	|	Loss: 1.4287 	Average Acc: 100.00 
+================Train on train set================
+Epoch [43/63] Iter [704/1001] Learning Rate [2.4547929212481436e-06]	|	Loss: 1.4285 	Average Acc: 100.00 
+================Train on train set================
+Epoch [44/63] Iter [720/1001] Learning Rate [2.218521922498476e-06]	|	Loss: 1.4281 	Average Acc: 100.00 
+================Train on train set================
+Epoch [45/63] Iter [736/1001] Learning Rate [1.99092488423976e-06]	|	Loss: 1.4278 	Average Acc: 100.00 
+================Train on train set================
+Epoch [46/63] Iter [752/1001] Learning Rate [1.7727115613802482e-06]	|	Loss: 1.4275 	Average Acc: 100.00 
+================Train on train set================
+Epoch [47/63] Iter [768/1001] Learning Rate [1.5645624459778858e-06]	|	Loss: 1.4274 	Average Acc: 100.00 
+================Train on train set================
+Epoch [48/63] Iter [784/1001] Learning Rate [1.3671266451451209e-06]	|	Loss: 1.4272 	Average Acc: 100.00 
+================Train on train set================
+Epoch [49/63] Iter [800/1001] Learning Rate [1.1810198568267889e-06]	|	Loss: 1.4271 	Average Acc: 100.00 
+================Train on train set================
+Epoch [50/63] Iter [816/1001] Learning Rate [1.0068224497635355e-06]	|	Loss: 1.4270 	Average Acc: 100.00 
+================Train on train set================
+Epoch [51/63] Iter [832/1001] Learning Rate [8.450776536283584e-07]	|	Loss: 1.4269 	Average Acc: 100.00 
+================Train on train set================
+Epoch [52/63] Iter [848/1001] Learning Rate [6.962898649802824e-07]	|	Loss: 1.4267 	Average Acc: 100.00 
+================Train on train set================
+Epoch [53/63] Iter [864/1001] Learning Rate [5.609230743179939e-07]	|	Loss: 1.4265 	Average Acc: 100.00 
+================Train on train set================
+Epoch [54/63] Iter [880/1001] Learning Rate [4.3939941913863525e-07]	|	Loss: 1.4264 	Average Acc: 100.00 
+================Train on train set================
+Epoch [55/63] Iter [896/1001] Learning Rate [3.320978675139919e-07]	|	Loss: 1.4264 	Average Acc: 100.00 
+================Train on train set================
+Epoch [56/63] Iter [912/1001] Learning Rate [2.393530362893065e-07]	|	Loss: 1.4264 	Average Acc: 100.00 
+================Train on train set================
+Epoch [57/63] Iter [928/1001] Learning Rate [1.6145414759014433e-07]	|	Loss: 1.4263 	Average Acc: 100.00 
+================Train on train set================
+Epoch [58/63] Iter [944/1001] Learning Rate [9.864412689139069e-08]	|	Loss: 1.4262 	Average Acc: 100.00 
+================Train on train set================
+Epoch [59/63] Iter [960/1001] Learning Rate [5.111884546105506e-08]	|	Loss: 1.4264 	Average Acc: 100.00 
+================Train on train set================
+Epoch [60/63] Iter [976/1001] Learning Rate [1.9026509541272276e-08]	|	Loss: 1.4262 	Average Acc: 100.00 
+================Train on train set================
+Epoch [61/63] Iter [992/1001] Learning Rate [2.4671981713420003e-09]	|	Loss: 1.4262 	Average Acc: 100.00 
+================Train on train set================
+Epoch [62/63] Iter [1001/1001] Learning Rate [0.0]	|	Loss: 1.4262 	Average Acc: 100.00 
+================Test 1/1 of Task 5!================
+ * [Batch] Last Average Acc: 79.02 (Best: 79.02)
+ * [Task] Last Average Acc: 80.41 (Best: 80.41)
+ * Per-Task Acc: [59.71, 94.35, 87.5, 76.44, 98.09, 95.14, 88.19, 65.12, 88.01, 64.57, 67.39]
+================Result of Task 5 Testing!================
+ * [Batch] Last Average Acc: 79.02 (Best: 79.02)
+ * [Task] Last Average Acc: 80.41 (Best: 80.41)
+ * Per-Task Acc (all): [59.71 94.35 87.5  76.44 98.09 95.14 88.19 65.12 88.01 64.57 67.39]
+================Task 6 Start!================
+Trainable Parameters for Task 6 : 149620737 / 149620737 (100.00%)
+================Task 6 Training!================
+The training samples number : 75750
+================Train on train set================
+Epoch [0/1] Iter [1001/1001] Learning Rate [0.0]	|	Loss: 1.8804 	Average Acc: 86.88 
+================Test 1/1 of Task 6!================
+ * [Batch] Last Average Acc: 79.99 (Best: 79.99)
+ * [Task] Last Average Acc: 80.64 (Best: 80.64)
+ * Per-Task Acc: [59.53, 94.24, 87.51, 76.22, 98.09, 94.63, 92.19, 64.89, 87.9, 64.48, 67.39]
+================Result of Task 6 Testing!================
+ * [Batch] Last Average Acc: 79.99 (Best: 79.99)
+ * [Task] Last Average Acc: 80.64 (Best: 80.64)
+ * Per-Task Acc (all): [59.53 94.24 87.51 76.22 98.09 94.63 92.19 64.89 87.9  64.48 67.39]
+================Task 7 Start!================
+Trainable Parameters for Task 7 : 149620737 / 149620737 (100.00%)
+================Task 7 Training!================
+The training samples number : 60000
+================Train on train set================
+Epoch [0/2] Iter [938/1001] Learning Rate [6.020809515313169e-07]	|	Loss: 0.9108 	Average Acc: 98.34 
+================Train on train set================
+Epoch [1/2] Iter [1001/1001] Learning Rate [0.0]	|	Loss: 0.8721 	Average Acc: 99.70 
+================Test 1/1 of Task 7!================
+ * [Batch] Last Average Acc: 83.13 (Best: 83.13)
+ * [Task] Last Average Acc: 83.16 (Best: 83.16)
+ * Per-Task Acc: [56.38, 93.89, 86.8, 75.48, 97.96, 93.69, 91.74, 99.61, 87.54, 64.35, 67.31]
+================Result of Task 7 Testing!================
+ * [Batch] Last Average Acc: 83.13 (Best: 83.13)
+ * [Task] Last Average Acc: 83.16 (Best: 83.16)
+ * Per-Task Acc (all): [56.38 93.89 86.8  75.48 97.96 93.69 91.74 99.61 87.54 64.35 67.31]
+================Task 8 Start!================
+Trainable Parameters for Task 8 : 149620737 / 149620737 (100.00%)
+================Task 8 Training!================
+The training samples number : 3680
+================Train on train set================
+Epoch [0/18] Iter [58/1001] Learning Rate [5.8e-06]	|	Loss: 1.8225 	Average Acc: 88.12 
+================Train on train set================
+Epoch [1/18] Iter [116/1001] Learning Rate [9.993147673772869e-06]	|	Loss: 1.4440 	Average Acc: 96.12 
+================Train on train set================
+Epoch [2/18] Iter [174/1001] Learning Rate [9.838545852409857e-06]	|	Loss: 1.3204 	Average Acc: 99.19 
+================Train on train set================
+Epoch [3/18] Iter [232/1001] Learning Rate [9.486291848371642e-06]	|	Loss: 1.2615 	Average Acc: 99.78 
+================Train on train set================
+Epoch [4/18] Iter [290/1001] Learning Rate [8.950775061878451e-06]	|	Loss: 1.2368 	Average Acc: 99.97 
+================Train on train set================
+Epoch [5/18] Iter [348/1001] Learning Rate [8.253871086329255e-06]	|	Loss: 1.2219 	Average Acc: 99.92 
+================Train on train set================
+Epoch [6/18] Iter [406/1001] Learning Rate [7.424048101231687e-06]	|	Loss: 1.2134 	Average Acc: 100.00 
+================Train on train set================
+Epoch [7/18] Iter [464/1001] Learning Rate [6.495203961280434e-06]	|	Loss: 1.2065 	Average Acc: 100.00 
+================Train on train set================
+Epoch [8/18] Iter [522/1001] Learning Rate [5.505281485914733e-06]	|	Loss: 1.2037 	Average Acc: 99.97 
+================Train on train set================
+Epoch [9/18] Iter [580/1001] Learning Rate [4.4947185140852695e-06]	|	Loss: 1.2017 	Average Acc: 99.97 
+================Train on train set================
+Epoch [10/18] Iter [638/1001] Learning Rate [3.5047960387195673e-06]	|	Loss: 1.1990 	Average Acc: 100.00 
+================Train on train set================
+Epoch [11/18] Iter [696/1001] Learning Rate [2.5759518987683154e-06]	|	Loss: 1.1981 	Average Acc: 100.00 
+================Train on train set================
+Epoch [12/18] Iter [754/1001] Learning Rate [1.7461289136707443e-06]	|	Loss: 1.1972 	Average Acc: 100.00 
+================Train on train set================
+Epoch [13/18] Iter [812/1001] Learning Rate [1.0492249381215491e-06]	|	Loss: 1.1967 	Average Acc: 100.00 
+================Train on train set================
+Epoch [14/18] Iter [870/1001] Learning Rate [5.137081516283582e-07]	|	Loss: 1.1964 	Average Acc: 100.00 
+================Train on train set================
+Epoch [15/18] Iter [928/1001] Learning Rate [1.6145414759014433e-07]	|	Loss: 1.1962 	Average Acc: 100.00 
+================Train on train set================
+Epoch [16/18] Iter [986/1001] Learning Rate [6.852326227130835e-09]	|	Loss: 1.1962 	Average Acc: 100.00 
+================Train on train set================
+Epoch [17/18] Iter [1001/1001] Learning Rate [0.0]	|	Loss: 1.1961 	Average Acc: 100.00 
+================Test 1/1 of Task 8!================
+ * [Batch] Last Average Acc: 83.39 (Best: 83.39)
+ * [Task] Last Average Acc: 83.79 (Best: 83.79)
+ * Per-Task Acc: [56.35, 93.89, 86.8, 75.43, 97.96, 93.64, 91.72, 99.61, 94.71, 64.3, 67.33]
+================Result of Task 8 Testing!================
+ * [Batch] Last Average Acc: 83.39 (Best: 83.39)
+ * [Task] Last Average Acc: 83.79 (Best: 83.79)
+ * Per-Task Acc (all): [56.35 93.89 86.8  75.43 97.96 93.64 91.72 99.61 94.71 64.3  67.33]
+================Task 9 Start!================
+Trainable Parameters for Task 9 : 149620737 / 149620737 (100.00%)
+================Task 9 Training!================
+The training samples number : 8144
+================Train on train set================
+Epoch [0/8] Iter [128/1001] Learning Rate [9.9778098230154e-06]	|	Loss: 2.6242 	Average Acc: 73.13 
+================Train on train set================
+Epoch [1/8] Iter [256/1001] Learning Rate [9.285836503510562e-06]	|	Loss: 2.0970 	Average Acc: 89.65 
+================Train on train set================
+Epoch [2/8] Iter [384/1001] Learning Rate [7.752403700424978e-06]	|	Loss: 1.8743 	Average Acc: 96.73 
+================Train on train set================
+Epoch [3/8] Iter [512/1001] Learning Rate [5.678577862171523e-06]	|	Loss: 1.7718 	Average Acc: 98.84 
+================Train on train set================
+Epoch [4/8] Iter [640/1001] Learning Rate [3.471523475184472e-06]	|	Loss: 1.7169 	Average Acc: 99.40 
+================Train on train set================
+Epoch [5/8] Iter [768/1001] Learning Rate [1.5645624459778858e-06]	|	Loss: 1.6862 	Average Acc: 99.68 
+================Train on train set================
+Epoch [6/8] Iter [896/1001] Learning Rate [3.320978675139919e-07]	|	Loss: 1.6718 	Average Acc: 99.73 
+================Train on train set================
+Epoch [7/8] Iter [1001/1001] Learning Rate [0.0]	|	Loss: 1.6664 	Average Acc: 99.82 
+================Test 1/1 of Task 9!================
+ * [Batch] Last Average Acc: 85.14 (Best: 85.14)
+ * [Task] Last Average Acc: 85.73 (Best: 85.73)
+ * Per-Task Acc: [56.35, 93.89, 86.8, 75.48, 97.96, 93.74, 91.74, 99.6, 94.74, 85.42, 67.29]
+================Result of Task 9 Testing!================
+ * [Batch] Last Average Acc: 85.14 (Best: 85.14)
+ * [Task] Last Average Acc: 85.73 (Best: 85.73)
+ * Per-Task Acc (all): [56.35 93.89 86.8  75.48 97.96 93.74 91.74 99.6  94.74 85.42 67.29]
+================Task 10 Start!================
+Trainable Parameters for Task 10 : 149620737 / 149620737 (100.00%)
+================Task 10 Training!================
+The training samples number : 87003
+================Train on train set================
+Epoch [0/1] Iter [1001/1001] Learning Rate [0.0]	|	Loss: 2.3766 	Average Acc: 79.26 
+================Test 1/1 of Task 10!================
+ * [Batch] Last Average Acc: 87.95 (Best: 87.95)
+ * [Task] Last Average Acc: 86.80 (Best: 86.80)
+ * Per-Task Acc: [55.99, 93.89, 86.84, 75.37, 97.96, 93.72, 91.76, 99.6, 94.71, 84.87, 80.07]
+================Result of Task 10 Testing!================
+ * [Batch] Last Average Acc: 87.95 (Best: 87.95)
+ * [Task] Last Average Acc: 86.80 (Best: 86.80)
+ * Per-Task Acc (all): [55.99 93.89 86.84 75.37 97.96 93.72 91.76 99.6  94.71 84.87 80.07]
+================Overall Result of 11 Tasks (mixed)!================
+ * [Batch] Last Average Acc: 87.95 (Best: 87.95)
+ * [Task] Last Average Acc: 86.80 (Best: 86.80)
+ * [Batch] Overall Avg Acc : 79.01 (Best: 79.01)
+ * [Task] Overall Avg Acc : 219.79
+ * Average Acc Table : 
+[[24.3  87.85 68.11 44.89 58.06 70.32 88.   60.24 88.17 64.11 66.86]
+ [60.73 94.93 68.16 44.57 58.59 70.48 88.14 65.24 88.12 63.9  67.27]
+ [59.86 94.3  88.31 44.2  57.94 70.55 87.61 63.86 88.39 63.85 67.9 ]
+ [59.74 94.35 87.83 76.76 57.61 71.13 87.75 65.9  88.47 64.62 67.68]
+ [59.71 94.35 87.59 76.33 98.24 71.25 87.9  64.73 87.87 64.51 67.34]
+ [59.71 94.35 87.5  76.44 98.09 95.14 88.19 65.12 88.01 64.57 67.39]
+ [59.53 94.24 87.51 76.22 98.09 94.63 92.19 64.89 87.9  64.48 67.39]
+ [56.38 93.89 86.8  75.48 97.96 93.69 91.74 99.61 87.54 64.35 67.31]
+ [56.35 93.89 86.8  75.43 97.96 93.64 91.72 99.61 94.71 64.3  67.33]
+ [56.35 93.89 86.8  75.48 97.96 93.74 91.74 99.6  94.74 85.42 67.29]
+ [55.99 93.89 86.84 75.37 97.96 93.72 91.76 99.6  94.71 84.87 80.07]]
+================ConDU Metrics (mixed)================
+Dataset          Average     Last   Transfer
+--------------------------------------------
+Aircraft           55.33    55.99         --
+Caltech101         93.63    93.89      87.85
+CIFAR100           83.84    86.84      68.13
+DTD                67.38    75.37      44.55
+EuroSAT            83.50    97.96      58.05
+Flowers            83.48    93.72      70.75
+Food               89.70    91.76      87.93
+MNIST              77.13    99.60      64.28
+OxfordPet          89.88    94.71      88.06
+StanfordCars       68.09    84.87      64.30
+SUN397             68.53    80.07      67.38
+--------------------------------------------
+Mean               78.23    86.80      70.13
+================Model Performance Analysis================
+ * Time Costs : 12670.07 sec
+ * Average FPS (Best FPS) : 4 (5)

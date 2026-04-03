@@ -1,0 +1,68 @@
+MTIL_FT
+Dataset          Average     Last   Transfer
+--------------------------------------------
+Aircraft           59.6     58.6       --			0
+Caltech101         93.4     93.7      88.1		1
+CIFAR100           83.7     86.6      68.9	2
+DTD                68.1     76.1      46.4		3
+EuroSAT            83.4     98.2      57.1		4
+Flowers            83.7     93.4      71.4		5
+Food               90.1     91.9      88.7		6
+MNIST              76.7     99.6      65.5		7
+OxfordPet          90.6     94.8      89.3		8
+StanfordCars       68.6     84.9      65.0		9
+SUN397             68.6     80.5      67.8		10
+--------------------------------------------
+Mean               78.8     87.1      70.8
+
+MTIL_LoRA
+Dataset          Average     Last   Transfer
+--------------------------------------------
+Aircraft           51.9     48.9       --
+Caltech101         94.9     95.2      88.1
+CIFAR100           84.4     87.8      68.9
+DTD                69.8     78.5      45.7
+EuroSAT            81.1     96.3      57.0
+Flowers            84.4     95.2      71.3
+Food               90.0     91.7      88.8
+MNIST              77.3     97.6      61.2
+OxfordPet          89.5     93.0      89.3
+StanfordCars       69.0     85.3      65.1
+SUN397             69.3     78.8      67.8
+--------------------------------------------
+Mean               78.3     86.2      70.3
+
+
+MTIL_agnostic_FT
+Dataset          Average     Last   
+------------------------------------
+Aircraft           59.7     58.6      
+Caltech101         90.4     90.8     
+CIFAR100           83.6     86.3     
+DTD                67.0     74.0      
+EuroSAT            81.8     96.3      
+Flowers            83.6     93.4      
+Food               90.2     91.9      
+MNIST              75.0     99.6      
+OxfordPet          90.8     94.7      
+StanfordCars       68.7     84.9      
+SUN397             68.4     80.1      
+--------------------------------------
+Mean               78.1     86.4   
+
+MTIL_agnostic_LoRA
+Dataset          Average     Last   
+------------------------------------
+Aircraft           51.8     48.4      
+Caltech101         94.4     94.4     
+CIFAR100           84.2     87.3     
+DTD                68.8     77.1      
+EuroSAT            80.0     94.1      
+Flowers            84.1     94.3      
+Food               90.0     90.8      
+MNIST              77.1     96.2      
+OxfordPet          88.9     90.8      
+StanfordCars       68.8     84.3      
+SUN397             69.3     78.1      
+--------------------------------------
+Mean               78.0     85.1    

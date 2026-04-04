@@ -19,7 +19,7 @@ from tqdm import tqdm
 
 from .tokenizer.tokenizer import SimpleTokenizer as _Tokenizer
 from .petl.adapter import Adapter
-from .transformer import LayerNorm, Transformer, VisualTransformer, LoRALinear
+from .transformer import LayerNorm, Transformer, VisualTransformer, LoRALinear, OriginalTransformer, OriginalVisualTransformer
 
 class SparseDispatcher(object):
     """Helper for implementing a mixture of experts.
@@ -311,39 +311,77 @@ class CLIP(nn.Module):
         self.baseline = baseline
         self.context_length = context_length
 
-        if isinstance(vision_layers, (tuple, list)):
-            vision_heads = vision_width * 32 // 64
-            lora_rank = kwargs.get('lora_rank', 0) # for the AttentionPool2d
-            self.visual = ModifiedResNet(
-                layers=vision_layers,
-                output_dim=embed_dim,
-                heads=vision_heads,
-                input_resolution=image_resolution,
-                width=vision_width,
-                lora_rank=lora_rank
+        #ConDU
+        self.original_impl = kwargs.get('original_impl', False)
+        self.use_original_lora = self.original_impl and kwargs.get('block_layer') == 'ResidualAttentionBlock_MLP_LoRA'
+        self.original_lora_rank = kwargs.get('lora_rank', 64) if self.use_original_lora else 0
+
+        if self.original_impl:
+            if isinstance(vision_layers, (tuple, list)):
+                vision_heads = vision_width * 32 // 64
+                self.visual = ModifiedResNet(
+                    layers=vision_layers,
+                    output_dim=embed_dim,
+                    heads=vision_heads,
+                    input_resolution=image_resolution,
+                    width=vision_width,
+                    lora_rank=self.original_lora_rank
+                )
+            else:
+                vision_heads = vision_width // 64
+                self.visual = OriginalVisualTransformer(
+                    input_resolution=image_resolution,
+                    patch_size=vision_patch_size,
+                    width=vision_width,
+                    layers=vision_layers,
+                    heads=vision_heads,
+                    output_dim=embed_dim,
+                    use_lora=self.use_original_lora,
+                    lora_rank=self.original_lora_rank
+                )
+
+            self.transformer = OriginalTransformer(
+                width=transformer_width,
+                layers=transformer_layers,
+                heads=transformer_heads,
+                attn_mask=self.build_attention_mask(),
+                use_lora=self.use_original_lora,
+                lora_rank=self.original_lora_rank
             )
         else:
-            vision_heads = vision_width // 64
+            if isinstance(vision_layers, (tuple, list)):
+                vision_heads = vision_width * 32 // 64
+                lora_rank = kwargs.get('lora_rank', 0) # for the AttentionPool2d
+                self.visual = ModifiedResNet(
+                    layers=vision_layers,
+                    output_dim=embed_dim,
+                    heads=vision_heads,
+                    input_resolution=image_resolution,
+                    width=vision_width,
+                    lora_rank=lora_rank
+                )
+            else:
+                vision_heads = vision_width // 64
 
-            self.visual = VisualTransformer(
-                img_size=image_resolution,
-                patch_size=vision_patch_size,
-                width=vision_width,
-                depth=vision_layers,
-                heads=vision_heads,
-                output_dim=embed_dim,
-                text_or_image='image',
+                self.visual = VisualTransformer(
+                    img_size=image_resolution,
+                    patch_size=vision_patch_size,
+                    width=vision_width,
+                    depth=vision_layers,
+                    heads=vision_heads,
+                    output_dim=embed_dim,
+                    text_or_image='image',
+                    **kwargs
+                )
+
+            self.transformer = Transformer(
+                width=transformer_width,
+                layers=transformer_layers,
+                heads=transformer_heads,
+                attn_mask=self.build_attention_mask(),
+                text_or_image='text',
                 **kwargs
             )
-
-        self.transformer = Transformer(
-            width=transformer_width,
-            layers=transformer_layers,
-            heads=transformer_heads,
-            attn_mask=self.build_attention_mask(),
-            text_or_image='text',
-            **kwargs
-        )
 
         self.vocab_size = vocab_size
         self.token_embedding = nn.Embedding(vocab_size, transformer_width)
@@ -357,7 +395,7 @@ class CLIP(nn.Module):
         self.initialize_parameters()
 
         # Freeze non-LoRA params when LoRA block is used (ConDU model_lora.py)
-        if kwargs.get('block_layer') == 'ResidualAttentionBlock_MLP_LoRA' or kwargs.get('lora_rank', 0) > 0:
+        if kwargs.get('block_layer') == 'ResidualAttentionBlock_MLP_LoRA' or kwargs.get('lora_rank', 0) > 0 or self.use_original_lora:
             self.freeze_non_lora_params()
 
     def freeze_non_lora_params(self):
@@ -387,18 +425,18 @@ class CLIP(nn.Module):
         proj_std = (self.transformer.width ** -0.5) * ((2 * self.transformer.layers) ** -0.5)
         attn_std = self.transformer.width ** -0.5
         fc_std = (2 * self.transformer.width) ** -0.5
-        #for block in self.transformer.resblocks:
-        for block in self.transformer.blocks:
-            # DEBUG
-            # nn.init.normal_(block.attn.in_proj_weight, std=attn_std)
-            # nn.init.normal_(block.attn.out_proj.weight, std=proj_std)
-            # nn.init.normal_(block.mlp.c_fc.weight, std=fc_std)
-            # nn.init.normal_(block.mlp.c_proj.weight, std=proj_std)
-
-            nn.init.normal_(block.attn.qkv.weight, std=attn_std)
-            nn.init.normal_(block.attn.proj.weight, std=proj_std)
-            nn.init.normal_(block.mlp.fc1.weight, std=fc_std)
-            nn.init.normal_(block.mlp.fc2.weight, std=proj_std)
+        if self.original_impl:
+            for block in self.transformer.resblocks:
+                nn.init.normal_(block.attn.in_proj_weight, std=attn_std)
+                nn.init.normal_(block.attn.out_proj.weight, std=proj_std)
+                nn.init.normal_(block.mlp.c_fc.weight, std=fc_std)
+                nn.init.normal_(block.mlp.c_proj.weight, std=proj_std)
+        else:
+            for block in self.transformer.blocks:
+                nn.init.normal_(block.attn.qkv.weight, std=attn_std)
+                nn.init.normal_(block.attn.proj.weight, std=proj_std)
+                nn.init.normal_(block.mlp.fc1.weight, std=fc_std)
+                nn.init.normal_(block.mlp.fc2.weight, std=proj_std)
 
 
         if self.text_projection is not None:
@@ -487,6 +525,15 @@ def build_model(state_dict: dict, **kwargs):
     for key in ["input_resolution", "context_length", "vocab_size"]:
         if key in state_dict:
             del state_dict[key]
+
+    if kwargs.get('original_impl', False):
+        model_dict = model.state_dict()
+        pretrained_dict = {k: v for k, v in state_dict.items() if k in model_dict}
+        model_dict.update(pretrained_dict)
+        model.load_state_dict(model_dict, strict=False)
+        for p in model.parameters():
+            p.data = p.data.float()
+        return model.eval()
 
     # nn.MultiheadAttention is replaced with custom MultiheadAttention, the param name is changed to compatible with Pretrained ViT
     key_mapping = {

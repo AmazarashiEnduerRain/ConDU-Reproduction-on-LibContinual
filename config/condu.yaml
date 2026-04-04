@@ -156,23 +156,40 @@ testing_per_task: false
 max_iterations: 1000
 task_learning_rates: [5e-5, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5, 5e-5, 1e-5, 1e-5, 1e-5]
 #   classifier.kwargs.few_shot: 0
+#   classifier.kwargs.eval_mode: mixed
+#
+# ---- MTIL_LoRA ----
+#   max_iterations: 1000
+#   task_learning_rates: [1e-3, 5e-4, 2e-3, 2e-3, 1.5e-4, 1e-5, 2e-3, 1e-3, 1.5e-4, 2e-3, 1.5e-3]
+#   classifier.kwargs.few_shot: 0
+#   classifier.kwargs.eval_mode: mixed
+#   backbone.kwargs.block_layer: ResidualAttentionBlock_MLP_LoRA
+#
+# ---- agnostic_MTIL_FT (same training as MTIL_FT, all tasks evaluated in task-agnostic mode) ----
+#   max_iterations: 1000
+#   task_learning_rates: [5e-5, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5, 5e-5, 1e-5, 1e-5, 1e-5]
+#   classifier.kwargs.few_shot: 0
+#   classifier.kwargs.eval_mode: agnostic
+#
+# ---- agnostic_MTIL_LoRA (same training as MTIL_LoRA, all tasks evaluated in task-agnostic mode) ----
+#   max_iterations: 1000
+#   task_learning_rates: [1e-3, 5e-4, 2e-3, 2e-3, 1.5e-4, 1e-5, 2e-3, 1e-3, 1.5e-4, 2e-3, 1.5e-3]
+#   classifier.kwargs.few_shot: 0
+#   classifier.kwargs.eval_mode: agnostic
+#   backbone.kwargs.block_layer: ResidualAttentionBlock_MLP_LoRA
 #
 # ---- fewshot_MTIL_FT ----
 #   max_iterations: 500
 #   task_learning_rates: [5e-5, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5, 1e-5, 5e-5, 1e-5, 1e-5]
 #   classifier.kwargs.few_shot: 5
+#   classifier.kwargs.eval_mode: mixed
 #   Note: MNIST lr=1e-5, OxfordPet lr=5e-5 (swapped vs MTIL_FT)
-#
-# ---- MTIL_LoRA (1-step LoRA fine-tuning, high lr) ----
-#   max_iterations: 1000
-#   task_learning_rates: [1e-3, 5e-4, 2e-3, 2e-3, 1.5e-4, 1e-5, 2e-3, 1e-3, 1.5e-4, 2e-3, 1.5e-3]
-#   classifier.kwargs.few_shot: 0
-#   backbone.kwargs.block_layer: ResidualAttentionBlock_MLP_LoRA
 #
 # ---- fewshot_MTIL_LoRA ----
 #   max_iterations: 500
 #   task_learning_rates: [3e-3, 8e-4, 1.5e-3, 2e-3, 3e-4, 1e-5, 2e-3, 2.5e-3, 3e-4, 2e-3, 2e-3]
 #   classifier.kwargs.few_shot: 5
+#   classifier.kwargs.eval_mode: mixed
 #   backbone.kwargs.block_layer: ResidualAttentionBlock_MLP_LoRA
 # =============================================================================
 
@@ -194,6 +211,7 @@ backbone:
   kwargs:
     model_name: ViT-B/16
     device: cuda
+    # Use the original OpenAI/ConDU CLIP module layout for weight loading/inference.
     # Original CLIP uses QuickGELU, not nn.GELU. This must match pretrained weights.
     act_layer: QuickGELU
 
@@ -204,9 +222,66 @@ classifier:
     few_shot: 0 # Set to 5 for few-shot benchmarks
     label_smoothing: 0.2
     logits_num: 4
+    # Agnostic logit fusion:
+    #   mean = official ConDU behavior, equal-average pretrained + top-k experts
+    #   similarity_weighted = softmax-weight selected models using session_sims
+    agnostic_aggregation: mean
+    # Only used when agnostic_aggregation=similarity_weighted.
+    agnostic_weight_temperature: 1.0
+    # Baseline score assigned to the pretrained branch in weighted fusion.
+    # 0.0 keeps pretrained in the pool without boosting it above matched experts.
+    agnostic_pretrained_score: 0.0
+    # Optional dynamic expert-count control after weights are computed.
+    # Keeps the minimum number of models whose cumulative normalized weight
+    # reaches `agnostic_keep_mass`, while always retaining at least
+    # `agnostic_min_keep` models. Useful for screening harmful off-task experts.
+    # `agnostic_keep_mass` can be:
+    #   - a single float, e.g. 0.75
+    #   - or a per-task/per-dataset map, e.g.
+    #       default: 0.75
+    #       Aircraft: 0.60
+    #       Flowers: 0.70
+    #       task_9: 0.68
+    # `agnostic_min_keep` can be:
+    #   - a single int, e.g. 2
+    #   - or a per-task/per-dataset map, e.g.
+    #       default: 2
+    #       Aircraft: 1
+    #       Flowers: 2
+    #       StanfordCars: 2
+    # `agnostic_own_weight_floor` can be:
+    #   - a single float in [0, 1]
+    #   - or a per-task/per-dataset map, e.g.
+    #       default: 0.0
+    #       Aircraft: 0.90
+    #       DTD: 0.85
+    # Optionally force the current seen-task own expert to survive dynamic
+    # gating whenever it is present in the selected candidate pool.
+    # This is useful when the gate is otherwise too willing to keep
+    # pretrained/off-task branches on hard seen-task samples.
+    agnostic_dynamic_topk: false
+    agnostic_keep_mass: 1.0
+    agnostic_min_keep: 1
+    agnostic_own_weight_floor: 0.0
+    agnostic_preserve_own_expert: false
     # Evaluation mode: "mixed" = seen→task-aware, unseen→task-agnostic (eval_MTIL_FT.sh)
     #                  "agnostic" = all tasks use task-agnostic (eval_agnostic_MTIL_FT.sh)
+    #                  "both" = run both modes on the same checkpoint after each task
     eval_mode: mixed
+    # Optional diagnosis for seen-task agnostic collapse.
+    # When enabled, prints ranking / aggregation probes after agnostic evaluation.
+    diagnose_seen_agnostic: false
+    # Diagnose task ids. Use "all" or a list like [0, 5]. Default runtime fallback is [0, current_task].
+    # diagnose_seen_tasks: [0]
+    # Optional cap for faster diagnosis.
+    # diagnose_seen_max_batches: 20
+    # Optional diagnosis for checking whether unifying/decoupling hurts the
+    # just-trained expert compared with the raw finetuned model before fusion.
+    diagnose_reconstruction: false
+    # Compare on "all" seen tasks or a list like [0, current_task].
+    # diagnose_reconstruction_tasks: [0]
+    # Optional cap for faster diagnosis.
+    # diagnose_reconstruction_max_batches: 20
 
 # =============================================================================
 # Task datasets: each entry defines one task (dataset).

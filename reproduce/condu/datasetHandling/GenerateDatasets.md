@@ -16,6 +16,8 @@ Most ConDU datasets can be downloaded directly through `torchvision`. The two ex
 
 To make the reproduction easier, this folder provides two conversion scripts that transform Hugging Face parquet shards into the directory layouts expected by `torchvision`.
 
+> **Note for users outside China**: The Hugging Face mirror links and download instructions below are primarily intended for users in mainland China, where direct access to Hugging Face is often restricted. If you can access Hugging Face directly, simply download the datasets from the original Hugging Face URLs without using any mirror.
+
 ## Required Dependencies
 
 Install these packages before running the conversion scripts:
@@ -68,9 +70,10 @@ data/SUN397/
 python -c "from torchvision.datasets import SUN397; ds = SUN397('./data'); print(len(ds))"
 ```
 
-### Practical note
+### Practical notes
 
-SUN397 conversion is I/O- and memory-heavy. On smaller machines, reduce `--max-workers` to `8` or `4` if the process gets killed.
+- SUN397 conversion is I/O- and memory-heavy. On smaller machines, reduce `--max-workers` to `8` or `4` if the process gets killed.
+- **It is strongly recommended to run both conversion scripts in a GPU environment** (e.g., on the same machine where you will train). In our experience, running on a CPU-only machine either requires very low `--max-workers` (resulting in extremely slow processing) or causes crashes at higher worker counts (e.g., `--max-workers 16`). GPU environments typically have better I/O throughput and more stable multiprocessing.
 
 ## StanfordCars
 

@@ -19,6 +19,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 LIBCONTINUAL_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
+PYTHON_BIN="${PYTHON:-python}"
+GEN_CONFIG_SCRIPT="${LIBCONTINUAL_ROOT}/reproduce/condu/scripts/gen_benchmark_configs.py"
+RUN_TRAINER_SCRIPT="${LIBCONTINUAL_ROOT}/run_trainer.py"
 
 cd "${LIBCONTINUAL_ROOT}"
 
@@ -37,7 +40,7 @@ done
 
 # Step 1: generate all configs
 echo "Generating experiment configs..."
-python reproduce/condu/scripts/gen_benchmark_configs.py
+"${PYTHON_BIN}" "${GEN_CONFIG_SCRIPT}"
 echo ""
 
 # Step 2: define experiment list
@@ -79,7 +82,7 @@ for exp in "${ALL_EXPERIMENTS[@]}"; do
     echo "  Log:    ${LOG_DIR}/train.log"
     echo "================================================================"
 
-    if python run_trainer.py --config "$CONFIG" 2>&1 | tee "${LOG_DIR}/train.log"; then
+    if "${PYTHON_BIN}" "${RUN_TRAINER_SCRIPT}" --config "$CONFIG" 2>&1 | tee "${LOG_DIR}/train.log"; then
         PASSED=$((PASSED + 1))
         echo "  [$exp] DONE"
     else

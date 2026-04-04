@@ -14,7 +14,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from functools import partial
-from collections import Counter
+from collections import Counter, OrderedDict
 from timm.models.vision_transformer import PatchEmbed
 from timm.models.layers import trunc_normal_, DropPath
 from scipy.special import softmax
@@ -1310,6 +1310,108 @@ class Mlp_LoRA(nn.Module):
         x = self.drop(x)
         x = self.fc2(x)
         x = self.drop(x)
+        return x
+
+
+class OriginalResidualAttentionBlock(nn.Module):
+    """
+    Exact OpenAI CLIP residual block kept for compatibility with original
+    state_dict layouts such as ConDU's reference implementation.
+    """
+
+    def __init__(self, d_model: int, n_head: int, attn_mask: torch.Tensor = None,
+                 use_lora: bool = False, lora_rank: int = 64):
+        super().__init__()
+        self.attn = nn.MultiheadAttention(d_model, n_head)
+        self.ln_1 = LayerNorm(d_model)
+        fc_cls = LoRALinear if use_lora else nn.Linear
+        self.mlp = nn.Sequential(OrderedDict([
+            ("c_fc", fc_cls(d_model, d_model * 4, rank=lora_rank) if use_lora else fc_cls(d_model, d_model * 4)),
+            ("gelu", QuickGELU()),
+            ("c_proj", fc_cls(d_model * 4, d_model, rank=lora_rank) if use_lora else fc_cls(d_model * 4, d_model)),
+        ]))
+        self.ln_2 = LayerNorm(d_model)
+        self.attn_mask = attn_mask
+
+    def attention(self, x: torch.Tensor):
+        self.attn_mask = self.attn_mask.to(dtype=x.dtype, device=x.device) if self.attn_mask is not None else None
+        return self.attn(x, x, x, need_weights=False, attn_mask=self.attn_mask)[0]
+
+    def forward(self, x: torch.Tensor):
+        x = x + self.attention(self.ln_1(x))
+        x = x + self.mlp(self.ln_2(x))
+        return x
+
+
+class OriginalTransformer(nn.Module):
+    """
+    Exact OpenAI CLIP transformer stack kept under the original `resblocks`
+    naming so pretrained checkpoints can be loaded without key remapping.
+    """
+
+    def __init__(self, width: int, layers: int, heads: int, attn_mask: torch.Tensor = None,
+                 use_lora: bool = False, lora_rank: int = 64):
+        super().__init__()
+        self.width = width
+        self.layers = layers
+        self.resblocks = nn.Sequential(*[
+            OriginalResidualAttentionBlock(width, heads, attn_mask, use_lora=use_lora, lora_rank=lora_rank)
+            for _ in range(layers)
+        ])
+
+    def forward(self, x: torch.Tensor):
+        return self.resblocks(x)
+
+
+class OriginalVisualTransformer(nn.Module):
+    """
+    Exact OpenAI CLIP ViT kept for compatibility with original checkpoints and
+    reference reproductions that depend on the original module layout.
+    """
+
+    def __init__(self, input_resolution: int, patch_size: int, width: int, layers: int,
+                 heads: int, output_dim: int, use_lora: bool = False, lora_rank: int = 64):
+        super().__init__()
+        self.input_resolution = input_resolution
+        self.output_dim = output_dim
+        self.patch_size = patch_size
+        self.width = width
+        self.layers = layers
+        self.heads = heads
+
+        self.conv1 = nn.Conv2d(in_channels=3, out_channels=width, kernel_size=patch_size,
+                               stride=patch_size, bias=False)
+
+        scale = width ** -0.5
+        self.class_embedding = nn.Parameter(scale * torch.randn(width))
+        self.positional_embedding = nn.Parameter(
+            scale * torch.randn((input_resolution // patch_size) ** 2 + 1, width)
+        )
+        self.ln_pre = LayerNorm(width)
+        self.transformer = OriginalTransformer(width, layers, heads, use_lora=use_lora, lora_rank=lora_rank)
+        self.ln_post = LayerNorm(width)
+        self.proj = nn.Parameter(scale * torch.randn(width, output_dim))
+
+    def forward(self, x: torch.Tensor):
+        x = self.conv1(x)
+        x = x.reshape(x.shape[0], x.shape[1], -1)
+        x = x.permute(0, 2, 1)
+        x = torch.cat(
+            [self.class_embedding.to(x.dtype) +
+             torch.zeros(x.shape[0], 1, x.shape[-1], dtype=x.dtype, device=x.device), x],
+            dim=1
+        )
+        x = x + self.positional_embedding.to(x.dtype)
+        x = self.ln_pre(x)
+
+        x = x.permute(1, 0, 2)
+        x = self.transformer(x)
+        x = x.permute(1, 0, 2)
+
+        x = self.ln_post(x[:, 0, :])
+        if self.proj is not None:
+            x = x @ self.proj
+
         return x
 
 # Blocks
